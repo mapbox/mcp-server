@@ -1,0 +1,134 @@
+// Copyright (c) Mapbox, Inc.
+// Licensed under the MIT License.
+
+import type { CallToolResult } from '@modelcontextprotocol/server';
+import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
+import type { HttpRequest } from '../../utils/types.js';
+import {
+  NO_ACCOUNT,
+  datasourcesUrl,
+  errorResult,
+  failure
+} from '../shared/datasources.js';
+import {
+  ListDatasourcesInputSchema,
+  type ListDatasourcesInput
+} from './ListDatasourcesTool.input.schema.js';
+import {
+  ListDatasourcesOutputSchema,
+  type DatasourceSummary,
+  type ListDatasourcesOutput
+} from './ListDatasourcesTool.output.schema.js';
+
+interface DatasourceDetail {
+  display_name?: string | null;
+  initial_version?: string | null;
+}
+
+/**
+ * The `start` cursor of a `Link: <...>; rel="next"` header. The link also
+ * carries the access token, so only the cursor is passed on.
+ */
+export function nextStart(link: string | null): string | undefined {
+  const next = link?.match(/<([^>]+)>\s*;\s*rel="next"/);
+  return next
+    ? (new URL(next[1]).searchParams.get('start') ?? undefined)
+    : undefined;
+}
+
+export class ListDatasourcesTool extends MapboxApiBasedTool<
+  typeof ListDatasourcesInputSchema,
+  typeof ListDatasourcesOutputSchema
+> {
+  name = 'list_datasources_tool';
+  description =
+    "Lists the datasources in the user's Mapbox account: sets of features (points, lines, polygons " +
+    'with properties) the user uploaded, for example through Data Workbench. Use it to find the ' +
+    "datasource a question is about when you don't know its ID; match the user's words against " +
+    'display_name. Then call get_datasource_tool for its properties, and query_datasource_tool to ' +
+    'query it. Returns each ID, display name, and whether it is empty, a page at a time.';
+  annotations = {
+    title: 'List Datasources',
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true
+  };
+
+  constructor({ httpRequest }: { httpRequest: HttpRequest }) {
+    super({
+      inputSchema: ListDatasourcesInputSchema,
+      outputSchema: ListDatasourcesOutputSchema,
+      httpRequest
+    });
+  }
+
+  protected async execute(
+    input: ListDatasourcesInput,
+    accessToken: string
+  ): Promise<CallToolResult> {
+    const url = datasourcesUrl(accessToken);
+    if (!url) return errorResult(NO_ACCOUNT);
+    url.searchParams.set('limit', String(input.limit));
+    if (input.start) url.searchParams.set('start', input.start);
+
+    const response = await this.httpRequest(url.toString());
+    if (!response.ok) {
+      return failure(
+        'Listing datasources',
+        response.status,
+        await this.getErrorMessage(response),
+        'datasources:list'
+      );
+    }
+    const { datasources } = (await response.json()) as {
+      datasources: { id: string }[];
+    };
+
+    // The list holds only IDs; names come from each datasource's detail.
+    const summaries = await Promise.all(
+      datasources.map(({ id }) => this.summary(id, accessToken))
+    );
+    const output: ListDatasourcesOutput = {
+      datasources: summaries,
+      next_start: nextStart(response.headers.get('link'))
+    };
+
+    const lines = summaries.map(
+      (d) =>
+        `- ${d.id}${d.display_name ? ` "${d.display_name}"` : ''}${d.empty ? ' (empty)' : ''}`
+    );
+    const text = [
+      summaries.length > 0
+        ? `Datasources (${summaries.length}):\n${lines.join('\n')}`
+        : 'This account has no datasources.',
+      output.next_start
+        ? `More follow: call again with start "${output.next_start}".`
+        : undefined
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    return {
+      content: [{ type: 'text', text }],
+      structuredContent: output,
+      isError: false
+    };
+  }
+
+  private async summary(
+    id: string,
+    accessToken: string
+  ): Promise<DatasourceSummary> {
+    const response = await this.httpRequest(
+      datasourcesUrl(accessToken, `/${encodeURIComponent(id)}`)!.toString()
+    );
+    if (!response.ok) return { id, display_name: null, empty: false };
+    const detail = (await response.json()) as DatasourceDetail;
+    return {
+      id,
+      display_name: detail.display_name ?? null,
+      empty: !detail.initial_version
+    };
+  }
+}
