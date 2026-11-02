@@ -1,0 +1,47 @@
+// Copyright (c) Mapbox, Inc.
+// Licensed under the MIT License.
+
+import type { CallToolResult } from '@modelcontextprotocol/server';
+import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
+import { getUserNameFromToken } from '../../utils/jwtUtils.js';
+
+/**
+ * A Datasources API URL under the token's account, e.g.
+ * `db/v1/datasources/{account}/{id}`. The account comes from the token's
+ * unverified `u` claim, which only builds the path: the API itself checks
+ * that the token may read it.
+ */
+export function datasourcesUrl(
+  accessToken: string,
+  path: string = ''
+): URL | undefined {
+  const account = getUserNameFromToken(accessToken);
+  if (!account) return undefined;
+  const url = new URL(
+    `db/v1/datasources/${account}${path}`,
+    MapboxApiBasedTool.mapboxApiEndpoint
+  );
+  url.searchParams.set('access_token', accessToken);
+  return url;
+}
+
+export function errorResult(text: string): CallToolResult {
+  return { content: [{ type: 'text', text }], isError: true };
+}
+
+export const NO_ACCOUNT =
+  "Couldn't read the account name from the access token.";
+
+/** A failed call, with the scope to check when the token was refused. */
+export function failure(
+  action: string,
+  status: number,
+  message: string,
+  scope: string
+): CallToolResult {
+  const hint =
+    status === 401 || status === 403
+      ? ` This needs an access token with the ${scope} scope.`
+      : '';
+  return errorResult(`${action} failed: ${message.replace(/\.$/, '')}.${hint}`);
+}
