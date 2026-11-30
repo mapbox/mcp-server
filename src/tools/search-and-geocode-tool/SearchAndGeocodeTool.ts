@@ -288,6 +288,7 @@ export class SearchAndGeocodeTool extends MapboxApiBasedTool<
     const ref = buildSelfFetchRef('search', {
       q: input.q,
       language: input.language,
+      limit: input.limit,
       ...searchSelfFetchProximity(input, data),
       bbox: input.bbox,
       country: input.country,

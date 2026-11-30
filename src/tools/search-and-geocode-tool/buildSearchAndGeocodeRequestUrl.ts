@@ -4,6 +4,7 @@
 export interface SearchAndGeocodeRequestInput {
   q: string;
   language?: string;
+  limit?: number;
   proximity?: { longitude: number; latitude: number };
   bbox?: {
     minLongitude: number;
@@ -19,6 +20,9 @@ export interface SearchAndGeocodeRequestInput {
   navigation_profile?: string;
   origin?: { longitude: number; latitude: number };
 }
+
+/** Search Box `/forward` returns at most 10 results. */
+const DEFAULT_LIMIT = 10;
 
 /**
  * Build the Mapbox Search Box "forward" request URL for a given input.
@@ -40,7 +44,7 @@ export function buildSearchAndGeocodeRequestUrl(params: {
   if (input.language) {
     url.searchParams.append('language', input.language);
   }
-  url.searchParams.append('limit', '10');
+  url.searchParams.append('limit', String(input.limit ?? DEFAULT_LIMIT));
   if (input.proximity) {
     url.searchParams.append(
       'proximity',
