@@ -17,6 +17,15 @@ export const SearchAndGeocodeInputSchema = z.object({
     .describe(
       'ISO language code for the response (e.g., "en", "es", "fr", "de", "ja")'
     ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .optional()
+    .describe(
+      'Maximum number of results (1-10, default 10). Ask for fewer when only the top few matter, such as a single named place.'
+    ),
   proximity: z
     .object({
       longitude: z.number().min(-180).max(180),

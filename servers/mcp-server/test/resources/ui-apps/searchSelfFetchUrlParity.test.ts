@@ -72,6 +72,7 @@ describe('Search self-fetch URL builder parity (server vs. iframe)', () => {
     const input = {
       q: 'coffee shop',
       language: 'en',
+      limit: 5,
       proximity: { longitude: -73.989, latitude: 40.733 },
       bbox: {
         minLongitude: -74.1,

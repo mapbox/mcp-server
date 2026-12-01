@@ -1918,7 +1918,7 @@ ${MAP_APP_TOOLS_JS}
     if (params.language) {
       qp.append('language', params.language);
     }
-    qp.append('limit', '10');
+    qp.append('limit', String(params.limit != null ? params.limit : 10));
     if (params.proximity) {
       qp.append('proximity', params.proximity.longitude + ',' + params.proximity.latitude);
     }
