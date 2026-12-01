@@ -25,6 +25,7 @@ jobs:
         package:
           - '@mapbox/mcp-server'
           - '@mapbox/mcp-devkit-server'
+          - '@mapbox/mcp-docs-server'
     name: check-pack (${{ matrix.package }})
     steps:
       - name: Checkout repository
