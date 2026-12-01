@@ -63,4 +63,14 @@ describe('buildSearchAndGeocodeRequestUrl', () => {
     expect(url).not.toContain('origin');
     expect(url).toContain('limit=10');
   });
+
+  it('sends the limit the caller asked for', () => {
+    const url = buildSearchAndGeocodeRequestUrl({
+      input: { q: 'blue bottle coffee', limit: 3 },
+      accessToken: 'pk.test-token',
+      apiEndpoint: 'https://api.mapbox.com/'
+    });
+
+    expect(new URL(url).searchParams.get('limit')).toBe('3');
+  });
 });
