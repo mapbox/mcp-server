@@ -1,16 +1,14 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { docCache } from '../../utils/docCache.js';
 import { fetchDocContent } from '../../utils/docFetcher.js';
 import { hasAccessToken, isDocsUrl } from '../../utils/docUrl.js';
 import type { HttpRequest } from '../../utils/types.js';
 import { BaseTool } from '../BaseTool.js';
-import {
-  GetDocumentSchema,
-  GetDocumentInput
-} from './GetDocumentTool.input.schema.js';
+import type { GetDocumentInput } from './GetDocumentTool.input.schema.js';
+import { GetDocumentSchema } from './GetDocumentTool.input.schema.js';
 
 export class GetDocumentTool extends BaseTool<typeof GetDocumentSchema> {
   name = 'get_document_tool';

@@ -1,16 +1,14 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { docCache, normalizeCacheKey } from '../../utils/docCache.js';
 import { fetchDocContent } from '../../utils/docFetcher.js';
 import { hasAccessToken, isDocsUrl } from '../../utils/docUrl.js';
 import type { HttpRequest } from '../../utils/types.js';
 import { BaseTool } from '../BaseTool.js';
-import {
-  BatchGetDocumentsSchema,
-  BatchGetDocumentsInput
-} from './BatchGetDocumentsTool.input.schema.js';
+import type { BatchGetDocumentsInput } from './BatchGetDocumentsTool.input.schema.js';
+import { BatchGetDocumentsSchema } from './BatchGetDocumentsTool.input.schema.js';
 
 type DocumentResult =
   | { url: string; content: string }

@@ -1,13 +1,11 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { HttpRequest } from '../../utils/types.js';
 import { BaseTool } from '../BaseTool.js';
-import {
-  SearchDocsSchema,
-  SearchDocsInput
-} from './SearchDocsTool.input.schema.js';
+import type { SearchDocsInput } from './SearchDocsTool.input.schema.js';
+import { SearchDocsSchema } from './SearchDocsTool.input.schema.js';
 import { searchDocs, type DocEntry } from '../../utils/docsSearchIndex.js';
 
 function formatResults(entries: DocEntry[]): string {

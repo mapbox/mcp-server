@@ -1,7 +1,7 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { ToolInstance } from '../tools/toolRegistry.js';
+import type { ToolInstance } from '../tools/toolRegistry.js';
 
 export interface ToolConfig {
   enabledTools?: string[];

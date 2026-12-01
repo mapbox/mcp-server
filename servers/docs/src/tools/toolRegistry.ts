@@ -1,8 +1,8 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { ZodTypeAny } from 'zod';
-import { BaseTool } from './BaseTool.js';
+import type { ZodTypeAny } from 'zod';
+import type { BaseTool } from './BaseTool.js';
 import { BatchGetDocumentsTool } from './batch-get-documents-tool/BatchGetDocumentsTool.js';
 import { GetDocumentTool } from './get-document-tool/GetDocumentTool.js';
 import { SearchDocsTool } from './search-docs-tool/SearchDocsTool.js';
