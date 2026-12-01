@@ -10,34 +10,35 @@
     "mapbox-mcp-devkit": "dist/esm/index.js"
   },
   "scripts": {
-    "postinstall": "patch-package || true",
-    "build": "npm run prepare && tshy && npm run generate-version && node scripts/add-shebang.cjs",
+    "postinstall": "patch-package || (cd ../../.. && node ./node_modules/patch-package/index.js --patch-dir ./node_modules/@mapbox/mcp-devkit-server/patches) || true",
+    "build": "tshy && node scripts/build-helpers.cjs generate-version && node scripts/add-shebang.cjs",
     "changelog:prepare-release": "node scripts/prepare-changelog-release.cjs",
     "format": "prettier --check \"./src/**/*.{ts,tsx,js,json,md}\" \"./test/**/*.{ts,tsx,js,json,md}\"",
     "format:fix": "prettier --write \"./src/**/*.{ts,tsx,js,json,md}\" \"./test/**/*.{ts,tsx,js,json,md}\"",
     "generate-version": "node scripts/build-helpers.cjs generate-version",
-    "inspect:build": "npm run build && npx @modelcontextprotocol/inspector -e MAPBOX_ACCESS_TOKEN=\"$MAPBOX_ACCESS_TOKEN\" node dist/esm/index.js",
+    "inspect:build": "pnpm run build && npx @modelcontextprotocol/inspector -e MAPBOX_ACCESS_TOKEN=\"$MAPBOX_ACCESS_TOKEN\" node dist/esm/index.js",
     "inspect:dev": "npx @modelcontextprotocol/inspector -e MAPBOX_ACCESS_TOKEN=\"$MAPBOX_ACCESS_TOKEN\" npx -y tsx src/index.ts",
     "lint": "eslint \"./src/**/*.{ts,tsx}\" \"./test/**/*.{ts,tsx}\"",
     "lint:fix": "eslint \"./src/**/*.{ts,tsx}\" \"./test/**/*.{ts,tsx}\" --fix",
-    "prepare": "husky && node .husky/setup-hooks.js",
     "spellcheck": "cspell \"*.md\" \"src/**/*.ts\" \"test/**/*.ts\" \"examples/**/*.ts\"",
     "sync-manifest": "node scripts/sync-manifest-version.cjs",
     "test": "vitest",
     "typecheck": "tsc -p tsconfig.test.json",
     "tracing:jaeger:start": "docker run --rm -d --name jaeger -p 16686:16686 -p 14250:14250 -p 4317:4317 -p 4318:4318 jaegertracing/all-in-one:latest",
     "tracing:jaeger:stop": "docker stop jaeger",
-    "tracing:verify": "node -e \"console.log('🔍 Verifying tracing setup with Jaeger...\\n1. Copy .env.example to .env and add your MAPBOX_ACCESS_TOKEN\\n2. Start Jaeger: npm run tracing:jaeger:start\\n3. Run server: npm run inspect:build\\n4. Check traces at: http://localhost:16686')\""
+    "tracing:verify": "node -e \"console.log('🔍 Verifying tracing setup with Jaeger...\\n1. Copy .env.example to .env and add your MAPBOX_ACCESS_TOKEN\\n2. Start Jaeger: npm run tracing:jaeger:start\\n3. Run server: npm run inspect:build\\n4. Check traces at: http://localhost:16686')\"",
+    "check:pack": "node scripts/check-pack.cjs"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": "eslint --fix",
     "*.{js,jsx,ts,tsx,md,html,css}": "prettier --write"
   },
   "license": "MIT",
-  "homepage": "https://github.com/mapbox/mcp-devkit-server#readme",
+  "homepage": "https://github.com/mapbox/mcp-server/tree/main/servers/devkit#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mapbox/mcp-devkit-server.git"
+    "url": "https://github.com/mapbox/mcp-server.git",
+    "directory": "servers/devkit"
   },
   "engines": {
     "node": ">=22.15.0"
@@ -81,8 +82,6 @@
     "eslint-plugin-prettier": "^5.5.4",
     "eslint-plugin-unused-imports": "^4.2.0",
     "globals": "^16.3.0",
-    "husky": "^9.0.0",
-    "lint-staged": "^16.1.0",
     "patch-package": "^8.0.1",
     "plop": "^4.0.1",
     "prettier": "^3.0.0",
@@ -162,8 +161,5 @@
       }
     }
   },
-  "types": "./dist/commonjs/index.d.ts",
-  "overrides": {
-    "gaxios": "^7.3.1"
-  }
+  "types": "./dist/commonjs/index.d.ts"
 }

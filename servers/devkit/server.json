@@ -3,8 +3,9 @@
   "name": "io.github.mapbox/mcp-devkit-server",
   "description": "Provides AI assistants with direct access to Mapbox developer APIs and documentation.",
   "repository": {
-    "url": "https://github.com/mapbox/mcp-devkit-server",
-    "source": "github"
+    "url": "https://github.com/mapbox/mcp-server",
+    "source": "github",
+    "subfolder": "servers/devkit"
   },
   "version": "0.10.0",
   "packages": [
