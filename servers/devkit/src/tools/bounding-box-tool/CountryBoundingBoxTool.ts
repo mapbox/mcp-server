@@ -3,10 +3,8 @@
 
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { BaseTool } from '../BaseTool.js';
-import {
-  CountryBoundingBoxSchema,
-  CountryBoundingBoxInput
-} from './CountryBoundingBoxTool.input.schema.js';
+import type { CountryBoundingBoxInput } from './CountryBoundingBoxTool.input.schema.js';
+import { CountryBoundingBoxSchema } from './CountryBoundingBoxTool.input.schema.js';
 import { CountryBoundingBoxOutputSchema } from './CountryBoundingBoxTool.output.schema.js';
 import boundariesData from './BoundariesData.js';
 

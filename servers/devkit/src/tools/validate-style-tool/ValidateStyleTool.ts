@@ -1,7 +1,7 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { z } from 'zod';
+import type { z } from 'zod';
 import { validate as validateMapboxStyle } from '@mapbox/mapbox-gl-style-spec';
 import type {
   StyleSpecification,

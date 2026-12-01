@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { TilequeryTool } from '../../../src/tools/tilequery-tool/TilequeryTool.js';
-import { TilequeryInput } from '../../../src/tools/tilequery-tool/TilequeryTool.input.schema.js';
+import type { TilequeryInput } from '../../../src/tools/tilequery-tool/TilequeryTool.input.schema.js';
 import { setupHttpRequest } from '../../utils/httpPipelineUtils.js';
 
 beforeAll(() => {

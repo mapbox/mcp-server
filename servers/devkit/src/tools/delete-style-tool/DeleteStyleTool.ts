@@ -1,15 +1,13 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { HttpRequest } from '../../utils/types.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import { getUserNameFromToken } from '../../utils/jwtUtils.js';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
-import {
-  DeleteStyleSchema,
-  DeleteStyleInput
-} from './DeleteStyleTool.input.schema.js';
+import type { DeleteStyleInput } from './DeleteStyleTool.input.schema.js';
+import { DeleteStyleSchema } from './DeleteStyleTool.input.schema.js';
 
 export class DeleteStyleTool extends MapboxApiBasedTool<
   typeof DeleteStyleSchema

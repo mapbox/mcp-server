@@ -1,7 +1,7 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { z } from 'zod';
+import type { z } from 'zod';
 import { expression as expressionSpec } from '@mapbox/mapbox-gl-style-spec';
 import type { StylePropertySpecification } from '@mapbox/mapbox-gl-style-spec';
 import { BaseTool } from '../BaseTool.js';

@@ -5,14 +5,10 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { HttpRequest } from '../../utils/types.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
-import {
-  TilequerySchema,
-  TilequeryInput
-} from './TilequeryTool.input.schema.js';
-import {
-  TilequeryResponse,
-  TilequeryResponseSchema
-} from './TilequeryTool.output.schema.js';
+import type { TilequeryInput } from './TilequeryTool.input.schema.js';
+import { TilequerySchema } from './TilequeryTool.input.schema.js';
+import type { TilequeryResponse } from './TilequeryTool.output.schema.js';
+import { TilequeryResponseSchema } from './TilequeryTool.output.schema.js';
 
 export class TilequeryTool extends MapboxApiBasedTool<
   typeof TilequerySchema,

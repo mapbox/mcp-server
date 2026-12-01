@@ -1,15 +1,13 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { createUIResource } from '@mcp-ui/server';
 import { createHash, randomUUID } from 'node:crypto';
-import { GeoJSON } from 'geojson';
+import type { GeoJSON } from 'geojson';
 import { BaseTool } from '../BaseTool.js';
-import {
-  GeojsonPreviewSchema,
-  GeojsonPreviewInput
-} from './GeojsonPreviewTool.input.schema.js';
+import type { GeojsonPreviewInput } from './GeojsonPreviewTool.input.schema.js';
+import { GeojsonPreviewSchema } from './GeojsonPreviewTool.input.schema.js';
 
 export class GeojsonPreviewTool extends BaseTool<typeof GeojsonPreviewSchema> {
   name = 'geojson_preview_tool';

@@ -1,7 +1,7 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { z } from 'zod';
+import type { z } from 'zod';
 import { BaseTool } from '../BaseTool.js';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { CompareStylesInputSchema } from './CompareStylesTool.input.schema.js';

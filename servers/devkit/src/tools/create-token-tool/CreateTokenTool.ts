@@ -1,14 +1,12 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { HttpRequest } from '../../utils/types.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
-import {
-  CreateTokenSchema,
-  CreateTokenInput
-} from './CreateTokenTool.input.schema.js';
+import type { CreateTokenInput } from './CreateTokenTool.input.schema.js';
+import { CreateTokenSchema } from './CreateTokenTool.input.schema.js';
 import { CreateTokenOutputSchema } from './CreateTokenTool.output.schema.js';
 import { getUserNameFromToken } from '../../utils/jwtUtils.js';
 

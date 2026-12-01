@@ -5,16 +5,12 @@ import type { HttpRequest } from '../../utils/types.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import { filterExpandedMapboxStyles } from '../../utils/styleUtils.js';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
-import {
-  UpdateStyleInput,
-  UpdateStyleInputSchema
-} from './UpdateStyleTool.input.schema.js';
+import type { UpdateStyleInput } from './UpdateStyleTool.input.schema.js';
+import { UpdateStyleInputSchema } from './UpdateStyleTool.input.schema.js';
 import { getUserNameFromToken } from '../../utils/jwtUtils.js';
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import {
-  MapboxStyleOutputSchema,
-  MapboxStyleOutput
-} from './UpdateStyleTool.output.schema.js';
+import type { MapboxStyleOutput } from './UpdateStyleTool.output.schema.js';
+import { MapboxStyleOutputSchema } from './UpdateStyleTool.output.schema.js';
 
 export class UpdateStyleTool extends MapboxApiBasedTool<
   typeof UpdateStyleInputSchema,

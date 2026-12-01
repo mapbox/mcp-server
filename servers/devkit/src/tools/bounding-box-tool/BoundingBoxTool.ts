@@ -11,10 +11,8 @@ import type {
   Position
 } from 'geojson';
 import { BaseTool } from '../BaseTool.js';
-import {
-  BoundingBoxSchema,
-  BoundingBoxInput
-} from './BoundingBoxTool.input.schema.js';
+import type { BoundingBoxInput } from './BoundingBoxTool.input.schema.js';
+import { BoundingBoxSchema } from './BoundingBoxTool.input.schema.js';
 import { BoundingBoxOutputSchema } from './BoundingBoxTool.output.schema.js';
 
 export class BoundingBoxTool extends BaseTool<

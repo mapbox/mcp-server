@@ -6,11 +6,11 @@ This document establishes comprehensive guidelines for contributors to the Mapbo
 
 **Code Quality Requirements:**
 
-All code must be written in TypeScript. No JavaScript files in `src/` or `test/`. Contributors must ensure their work passes both ESLint and Prettier checks before committing:
+All code must be written in TypeScript. No JavaScript files in `src/` or `test/`. Contributors must ensure their work passes the oxlint and oxfmt checks before committing:
 
 ```bash
-npm run lint:fix
-npm run format:fix
+pnpm lint:fix
+pnpm format:fix
 ```
 
 Key requirements:

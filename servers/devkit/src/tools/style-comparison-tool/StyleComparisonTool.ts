@@ -5,10 +5,8 @@ import { randomUUID } from 'node:crypto';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { createUIResource } from '@mcp-ui/server';
 import { BaseTool } from '../BaseTool.js';
-import {
-  StyleComparisonSchema,
-  StyleComparisonInput
-} from './StyleComparisonTool.schema.js';
+import type { StyleComparisonInput } from './StyleComparisonTool.schema.js';
+import { StyleComparisonSchema } from './StyleComparisonTool.schema.js';
 import { getUserNameFromToken } from '../../utils/jwtUtils.js';
 import {
   mintScopedPreviewToken,

@@ -66,7 +66,7 @@ describe('CreateTokenTool', () => {
       const { httpRequest } = setupHttpRequest();
       const tool = createTokenTool(httpRequest);
 
-      const urls = new Array(101).fill('https://example.com');
+      const urls = Array.from({ length: 101 }, () => 'https://example.com');
 
       const result = await tool.run({
         note: 'Test token',

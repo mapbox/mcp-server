@@ -1,14 +1,14 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import {
+import type {
   McpServer,
   RegisteredTool,
   CallToolResult,
   ToolAnnotations,
   ServerContext
 } from '@modelcontextprotocol/server';
-import { z, ZodTypeAny } from 'zod';
+import type { z, ZodTypeAny } from 'zod';
 import type { ToolExecutionContext } from '../utils/tracing.js';
 import { lenientOutputSchema } from './lenientOutputSchema.js';
 

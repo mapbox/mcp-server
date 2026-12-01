@@ -1,16 +1,12 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { BaseTool } from '../BaseTool.js';
-import {
-  CoordinateConversionOutput,
-  CoordinateConversionOutputSchema
-} from './CoordinateConversionTool.output.schema.js';
-import {
-  CoordinateConversionSchema,
-  CoordinateConversionInput
-} from './CoordinateConversionTool.input.schema.js';
+import type { CoordinateConversionOutput } from './CoordinateConversionTool.output.schema.js';
+import { CoordinateConversionOutputSchema } from './CoordinateConversionTool.output.schema.js';
+import type { CoordinateConversionInput } from './CoordinateConversionTool.input.schema.js';
+import { CoordinateConversionSchema } from './CoordinateConversionTool.input.schema.js';
 
 export class CoordinateConversionTool extends BaseTool<
   typeof CoordinateConversionSchema,

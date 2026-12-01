@@ -3,10 +3,8 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import { createUIResource } from '@mcp-ui/server';
 import { BaseTool } from '../BaseTool.js';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
-import {
-  PreviewStyleSchema,
-  PreviewStyleInput
-} from './PreviewStyleTool.input.schema.js';
+import type { PreviewStyleInput } from './PreviewStyleTool.input.schema.js';
+import { PreviewStyleSchema } from './PreviewStyleTool.input.schema.js';
 import { getUserNameFromToken } from '../../utils/jwtUtils.js';
 import {
   mintScopedPreviewToken,

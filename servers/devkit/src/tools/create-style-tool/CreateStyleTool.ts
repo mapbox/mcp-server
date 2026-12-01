@@ -1,20 +1,16 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { HttpRequest } from '../../utils/types.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import { getUserNameFromToken } from '../../utils/jwtUtils.js';
 import { filterExpandedMapboxStyles } from '../../utils/styleUtils.js';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
-import {
-  CreateStyleInputSchema,
-  CreateStyleInput
-} from './CreateStyleTool.input.schema.js';
-import {
-  MapboxStyleOutput,
-  MapboxStyleOutputSchema
-} from './CreateStyleTool.output.schema.js';
+import type { CreateStyleInput } from './CreateStyleTool.input.schema.js';
+import { CreateStyleInputSchema } from './CreateStyleTool.input.schema.js';
+import type { MapboxStyleOutput } from './CreateStyleTool.output.schema.js';
+import { MapboxStyleOutputSchema } from './CreateStyleTool.output.schema.js';
 
 export class CreateStyleTool extends MapboxApiBasedTool<
   typeof CreateStyleInputSchema,
