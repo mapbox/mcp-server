@@ -10,32 +10,33 @@
     "mapbox-mcp-docs": "dist/esm/index.js"
   },
   "scripts": {
-    "build": "npm run prepare && tshy && npm run generate-version && node scripts/add-shebang.cjs",
+    "build": "tshy && node scripts/build-helpers.cjs generate-version && node scripts/add-shebang.cjs",
     "changelog:prepare-release": "node scripts/prepare-changelog-release.cjs",
     "check-llms-links": "node scripts/check-llms-links.cjs",
     "check-llms-links:deep": "node scripts/check-llms-links.cjs --deep",
-    "format": "prettier --check \"./src/**/*.{ts,tsx,js,json,md}\"",
-    "format:fix": "prettier --write \"./src/**/*.{ts,tsx,js,json,md}\"",
+    "format": "oxfmt -c ../../.oxfmtrc.json --check src test",
+    "format:fix": "oxfmt -c ../../.oxfmtrc.json src test",
     "generate-version": "node scripts/build-helpers.cjs generate-version",
-    "inspect:build": "npm run build && npx @modelcontextprotocol/inspector node dist/esm/index.js",
+    "inspect:build": "pnpm run build && npx @modelcontextprotocol/inspector node dist/esm/index.js",
     "inspect:dev": "npx @modelcontextprotocol/inspector npx -y tsx src/index.ts",
-    "lint": "eslint \"./src/**/*.{ts,tsx}\" \"./test/**/*.{ts,tsx}\" --no-error-on-unmatched-pattern",
-    "lint:fix": "eslint \"./src/**/*.{ts,tsx}\" \"./test/**/*.{ts,tsx}\" --no-error-on-unmatched-pattern --fix",
-    "prepare": "node -e \"if(!process.env.CI&&process.env.HUSKY!=='0'){require('child_process').execSync('husky && node .husky/setup-hooks.js',{stdio:'inherit'})}\"",
+    "lint": "oxlint -c ../../.oxlintrc.json src test",
+    "lint:fix": "oxlint -c ../../.oxlintrc.json --fix src test",
     "spellcheck": "cspell \"*.md\" \"src/**/*.ts\" \"test/**/*.ts\"",
     "typecheck": "tsc -p tsconfig.test.json",
     "sync-manifest": "node scripts/sync-manifest-version.cjs",
-    "test": "vitest"
+    "test": "vitest",
+    "check:pack": "node scripts/check-pack.cjs"
   },
   "lint-staged": {
-    "*.{js,jsx,ts,tsx}": "eslint --fix",
-    "*.{js,jsx,ts,tsx,md,html,css}": "prettier --write"
+    "*.{js,jsx,ts,tsx}": "oxlint -c ../../.oxlintrc.json --fix",
+    "*.{js,jsx,ts,tsx,json,md,html,css}": "oxfmt -c ../../.oxfmtrc.json --no-error-on-unmatched-pattern"
   },
   "license": "MIT",
-  "homepage": "https://github.com/mapbox/mcp-docs-server#readme",
+  "homepage": "https://github.com/mapbox/mcp-server/tree/main/servers/docs#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mapbox/mcp-docs-server.git"
+    "url": "https://github.com/mapbox/mcp-server.git",
+    "directory": "servers/docs"
   },
   "engines": {
     "node": ">=22.15.0"
@@ -61,30 +62,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^22.0.0",
-    "@typescript-eslint/eslint-plugin": "^8.58.2",
-    "@typescript-eslint/parser": "^8.58.2",
     "@vitest/coverage-istanbul": "^4.0.18",
     "cspell": "^9.7.0",
-    "eslint": "^10.0.2",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-n": "^17.21.3",
-    "eslint-plugin-prettier": "^5.5.4",
-    "eslint-plugin-unused-imports": "^4.2.0",
-    "globals": "^17.4.0",
-    "husky": "^9.0.0",
-    "lint-staged": "^16.3.2",
-    "prettier": "^3.0.0",
     "tshy": "^4.1.1",
     "typescript": "^6.0.2",
-    "typescript-eslint": "^8.58.2",
     "vitest": "^4.1.4"
-  },
-  "prettier": {
-    "singleQuote": true,
-    "trailingComma": "none"
   },
   "tshy": {
     "project": "./tsconfig.src.json",
@@ -142,8 +126,5 @@
       }
     }
   },
-  "types": "./dist/commonjs/index.d.ts",
-  "overrides": {
-    "gaxios": "^7.3.1"
-  }
+  "types": "./dist/commonjs/index.d.ts"
 }

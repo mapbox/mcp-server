@@ -12,14 +12,12 @@
     "entry_point": "dist/esm/index.js",
     "mcp_config": {
       "command": "node",
-      "args": [
-        "${__dirname}/dist/esm/index.js"
-      ]
+      "args": ["${__dirname}/dist/esm/index.js"]
     }
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mapbox/mcp-docs-server.git"
+    "url": "https://github.com/mapbox/mcp-server.git"
   }
 }

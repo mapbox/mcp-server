@@ -3,8 +3,9 @@
   "name": "io.github.mapbox/mcp-docs-server",
   "description": "AI access to Mapbox docs, API references, style specs, and guides. No token required.",
   "repository": {
-    "url": "https://github.com/mapbox/mcp-docs-server",
-    "source": "github"
+    "url": "https://github.com/mapbox/mcp-server",
+    "source": "github",
+    "subfolder": "servers/docs"
   },
   "version": "0.4.0",
   "packages": [
