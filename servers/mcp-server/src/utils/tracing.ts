@@ -381,7 +381,7 @@ export function markSpanError(
   span.setAttributes({
     'error.type': errorType,
     'error.message': errorMessage,
-    ...(attributes || {})
+    ...attributes
   });
 
   if (typeof error !== 'string') {

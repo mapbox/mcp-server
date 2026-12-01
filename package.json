@@ -15,16 +15,12 @@
     "prepare": "node -e \"try { require('fs').accessSync('.husky/setup-hooks.js'); require('child_process').execSync('husky && node .husky/setup-hooks.js', {stdio:'inherit'}) } catch { }\""
   },
   "lint-staged": {
-    "*.{js,md}": "prettier --write"
-  },
-  "prettier": {
-    "singleQuote": true,
-    "trailingComma": "none",
-    "endOfLine": "lf"
+    "*.{js,md,json}": "oxfmt --no-error-on-unmatched-pattern"
   },
   "devDependencies": {
     "husky": "^9.0.0",
     "lint-staged": "^16.1.0",
-    "prettier": "^3.0.0"
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0"
   }
 }
