@@ -147,8 +147,8 @@ docker run -e MAPBOX_ACCESS_TOKEN="..." mapbox-mcp-devkit
 Setup and development workflow:
 
 ```bash
-# Install dependencies
-npm install
+# Install dependencies (from the mapbox/mcp-server repo root; the rest from servers/devkit)
+pnpm install
 
 # Run tests
 npm test

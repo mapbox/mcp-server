@@ -90,4 +90,4 @@ With MCP Server + Skills:
 ## Need Help?
 
 - Skills-related issues: [mapbox-agent-skills issues](https://github.com/mapbox/mapbox-agent-skills/issues)
-- MCP Server issues: [mcp-devkit-server issues](https://github.com/mapbox/mcp-devkit-server/issues)
+- MCP Server issues: [mcp-server issues](https://github.com/mapbox/mcp-server/issues)

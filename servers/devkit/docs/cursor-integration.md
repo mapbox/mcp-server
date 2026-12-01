@@ -5,15 +5,16 @@ This guide explains how to configure Cursor IDE for use with the Mapbox MCP DevK
 ## Requirements
 
 - [Cursor](https://www.cursor.com/) installed
-- Mapbox MCP DevKit Server [built locally](../README.md#development-setup)
+- Mapbox MCP DevKit Server [built locally](../README.md#development)
 
 ```sh
-# from repository root:
+# from the mapbox/mcp-server repository root:
 # using node
-npm run build
+pnpm install
+pnpm --filter @mapbox/mcp-devkit-server run build
 
 # or alternatively, using docker
-docker build -t mapbox-mcp-devkit .
+docker build -f servers/devkit/Dockerfile -t mapbox-mcp-devkit .
 ```
 
 ## Setup Instructions
@@ -67,7 +68,9 @@ docker build -t mapbox-mcp-devkit .
          "MapboxDevKit": {
            "type": "stdio",
            "command": "node",
-           "args": ["/absolute/path/to/repo/dist/esm/index.js"],
+           "args": [
+             "/absolute/path/to/mcp-server/servers/devkit/dist/esm/index.js"
+           ],
            "env": {
              "MAPBOX_ACCESS_TOKEN": "<YOUR_TOKEN>"
            }

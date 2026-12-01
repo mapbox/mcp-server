@@ -2,6 +2,12 @@
 
 ### Maintenance
 
+- **DevKit moved into the mapbox/mcp-server monorepo, in `servers/devkit` (mapbox/mcp-server#PRNUM).** Step 3 of the MCP monorepo (AGI-1279). Nothing changes for users: the package name, version line, exports, `bin` and the ESM and CommonJS builds are the same, and `npm pack` publishes the same 842 files.
+  - **History:** devkit's 250 commits came along with their SHAs, through a merge of the repo moved into `servers/devkit`, so `git log --follow` and blame go back past the move.
+  - **pnpm:** devkit installs from the workspace root with `pnpm install`. Its versions match its old `package-lock.json`, except prettier, which shares the workspace's 3.8.2. `@modelcontextprotocol/ext-apps` 0.3, which `@mcp-ui/server` pulls in, may not run its install script, since it only sets up Bun for its own development.
+  - **Repo links:** `package.json`, `manifest.json` and `server.json` point at mapbox/mcp-server, and `server.json` sets `subfolder: servers/devkit` for the MCP Registry.
+  - **Docker:** build from the repo root with `docker build -f servers/devkit/Dockerfile .`.
+  - **Releases:** run the publisher on `mcp-server` with `package_path: servers/devkit`. Tags are `mcp-devkit-server@vX.Y.Z`.
 - **Declare dependencies npm was only hoisting (#154, same as mapbox/mcp-server#337).** `@opentelemetry/core`, whose types the redacting span exporter uses, was imported but never declared, and only resolved because npm hoists it from `@opentelemetry/sdk-trace`. pnpm, which the MCP monorepo will use, can't resolve undeclared packages. Also types the `setupHttpRequest` test helper's mock so its return type can be named under pnpm. No change under npm.
 
 ## 0.10.0 - 2026-11-11

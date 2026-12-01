@@ -83,7 +83,7 @@ In your Claude Desktop configuration file:
     "mapbox-devkit": {
       "command": "node",
       "args": [
-        "/path/to/mcp-devkit-server/dist/esm/index.js",
+        "/path/to/mcp-server/servers/devkit/dist/esm/index.js",
         "--enable-tools",
         "list_styles_tool,create_style_tool,preview_style_tool"
       ],

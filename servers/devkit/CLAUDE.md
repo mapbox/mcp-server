@@ -45,11 +45,14 @@ The codebase organizes into:
 
 **Development commands:**
 
+This server is the `@mapbox/mcp-devkit-server` package in `servers/devkit/` of the [mapbox/mcp-server](https://github.com/mapbox/mcp-server) pnpm workspace. Install from the repo root, then run the rest from `servers/devkit/`:
+
 ```bash
-npm install
-npm test
-npm run build
-npm run inspect:build  # Interactive MCP inspector
+pnpm install           # From the repo root
+cd servers/devkit
+pnpm test
+pnpm run build
+pnpm run inspect:build  # Interactive MCP inspector
 ```
 
 **New tool creation:**
@@ -99,16 +102,10 @@ When preparing a new release:
    ```bash
    npm run changelog:prepare-release 1.0.0
    ```
-4. **Commit, tag, and push:**
-   ```bash
-   git add package.json manifest.json server.json CHANGELOG.md
-   git commit -m "Release v1.0.0"
-   git tag v1.0.0
-   git push && git push --tags
-   ```
-5. **Publish via the [mcp-server-publisher](https://github.com/mapbox/mcp-server-publisher) workflow:**
+4. **Publish via the [mcp-server-publisher](https://github.com/mapbox/mcp-server-publisher) workflow**, which runs steps 1 to 3 for you:
    - Go to Actions > "Manual Release MCP Server to NPM and MCP Registry"
-   - Select `mcp-devkit-server` from the repository dropdown
+   - Select `mcp-server` from the repository dropdown and set `package_path` to `servers/devkit`
+   - Releases are tagged `mcp-devkit-server@v<version>`, so they don't collide with the main server's `v<version>` tags
    - Enter the version (must match `package.json` exactly)
    - The workflow builds, tests, publishes to NPM (`@mapbox/mcp-devkit-server`), publishes to the MCP Registry, creates a DXT package, and creates a GitHub release
 

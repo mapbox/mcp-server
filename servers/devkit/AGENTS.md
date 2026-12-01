@@ -49,6 +49,8 @@ Instructions for AI agents working with the Mapbox MCP DevKit Server. For projec
 
 ## Essential Commands
 
+Run `pnpm install` from the repo root (this is `servers/devkit/` in the mapbox/mcp-server pnpm workspace), then these from `servers/devkit/`:
+
 ```bash
 npm run build                    # Always build before running
 npm test                         # Run all tests

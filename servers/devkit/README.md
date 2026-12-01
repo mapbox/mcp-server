@@ -1108,6 +1108,8 @@ OTEL_TRACES_SAMPLER_ARG=0.1  # Sample 10% for high-volume
 
 ## Development
 
+This server is the `@mapbox/mcp-devkit-server` package in `servers/devkit/` of the [mapbox/mcp-server](https://github.com/mapbox/mcp-server) repo, a [pnpm](https://pnpm.io) workspace. Run `pnpm install` from the repo root (run `corepack enable` first if you don't have pnpm), then the commands below from `servers/devkit/`.
+
 ### Testing
 
 #### Tool Snapshot Tests
