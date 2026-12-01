@@ -1,5 +1,15 @@
 ## Unreleased
 
+### Maintenance
+
+- **The docs server moved into the mapbox/mcp-server monorepo, in `servers/docs` (mapbox/mcp-server#TBD).** Step 4 of the MCP monorepo (AGI-1280). Nothing changes for users: the package name, version line, exports, `bin` and the ESM and CommonJS builds are the same, and `npm pack` publishes the same 287 files.
+  - **History:** the docs server's 117 commits came along with their SHAs, through a merge of the repo moved into `servers/docs`, so `git log --follow` and blame go back past the move.
+  - **pnpm:** install from the workspace root with `pnpm install`. Resolved versions match the old `package-lock.json`, and the `gaxios` override is already in the workspace.
+  - **Lint and format:** ESLint and prettier give way to the workspace's oxlint and oxfmt. The code change is `import type` fixes from `oxlint --fix`. Formatting is unchanged, since the `prettier` key in package.json (width 80) won over `.prettierrc`'s 100.
+  - **Repo links:** `package.json`, `manifest.json` and `server.json` point at mapbox/mcp-server, and `server.json` sets `subfolder: servers/docs` for the MCP Registry.
+  - **Docker:** build from the repo root with `docker build -f servers/docs/Dockerfile .`.
+  - **Releases:** run the publisher on `mcp-server` with `package_path: servers/docs`. Tags are `mcp-docs-server@vX.Y.Z`.
+
 ## 0.4.0 - 2026-11-11
 
 ### Maintenance

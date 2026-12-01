@@ -77,12 +77,12 @@ export class MyTool extends BaseTool<typeof MyInputSchema> {
 ## Essential Commands
 
 ```bash
-npm install              # Install dependencies
-npm test                 # Run tests
-npm run build            # Compile TypeScript
-npm run lint             # ESLint
-npm run format           # Prettier check
-npm run inspect:build    # Test with MCP Inspector
+pnpm install              # Install dependencies (from the repo root)
+pnpm test                 # Run tests
+pnpm build                # Compile TypeScript
+pnpm lint                 # oxlint
+pnpm format               # oxfmt check
+pnpm inspect:build        # Test with MCP Inspector
 ```
 
 ## Common Pitfalls
@@ -96,8 +96,8 @@ npm run inspect:build    # Test with MCP Inspector
 ## Pull Requests
 
 - Update `CHANGELOG.md` under the `Unreleased` section
-- All tests must pass: `npm test`
-- Lint and format must pass: `npm run lint && npm run format`
+- All tests must pass: `pnpm test`
+- Lint and format must pass: `pnpm lint && pnpm format`
 
 ## Further Reading
 

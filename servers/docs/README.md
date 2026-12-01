@@ -79,10 +79,10 @@ docker pull mapbox/mcp-docs-server
 ### Local (from source)
 
 ```bash
-git clone https://github.com/mapbox/mcp-docs-server.git
-cd mcp-docs-server
-npm install
-npm run build
+git clone https://github.com/mapbox/mcp-server.git
+cd mcp-server
+pnpm install
+pnpm --filter @mapbox/mcp-docs-server build
 ```
 
 **Claude Desktop / Cursor / VS Code:**
@@ -92,7 +92,7 @@ npm run build
   "mcpServers": {
     "mapbox-docs": {
       "command": "node",
-      "args": ["/absolute/path/to/mcp-docs-server/dist/esm/index.js"]
+      "args": ["/absolute/path/to/mcp-server/servers/docs/dist/esm/index.js"]
     }
   }
 }
@@ -139,26 +139,27 @@ MCP resources expose reference data that AI assistants can read on demand:
 ### Prerequisites
 
 - Node.js >= 22
-- npm
+- pnpm (the version in the root package.json `packageManager`)
 
 ### Setup
 
 ```bash
-git clone https://github.com/mapbox/mcp-docs-server.git
-cd mcp-docs-server
-npm install
+git clone https://github.com/mapbox/mcp-server.git
+cd mcp-server
+pnpm install
+cd servers/docs
 ```
 
 ### Commands
 
 ```bash
-npm run build          # Compile TypeScript (ESM + CJS)
-npm test               # Run test suite (vitest)
-npm run lint           # ESLint
-npm run format         # Prettier check
-npm run format:fix     # Prettier auto-fix
-npm run inspect:build  # Launch MCP Inspector against built server
-npm run inspect:dev    # Launch MCP Inspector against source (tsx)
+pnpm build              # Compile TypeScript (ESM + CJS)
+pnpm test               # Run test suite (vitest)
+pnpm lint               # oxlint
+pnpm format             # oxfmt check
+pnpm format:fix         # oxfmt auto-fix
+pnpm inspect:build      # Launch MCP Inspector against built server
+pnpm inspect:dev        # Launch MCP Inspector against source (tsx)
 ```
 
 ### Architecture

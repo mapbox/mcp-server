@@ -95,15 +95,15 @@ Register in `src/resources/resourceRegistry.ts`.
 ## Essential Commands
 
 ```bash
-npm install              # Install dependencies
-npm test                 # Run tests (vitest)
-npm run build            # Compile TypeScript (ESM + CJS via tshy)
-npm run lint             # ESLint
-npm run lint:fix         # ESLint with auto-fix
-npm run format           # Prettier check
-npm run format:fix       # Prettier auto-fix
-npm run inspect:build    # MCP Inspector against built server
-npm run inspect:dev      # MCP Inspector against source (tsx, no build needed)
+pnpm install              # Install dependencies (from the repo root)
+pnpm test                 # Run tests (vitest)
+pnpm build                # Compile TypeScript (ESM + CJS via tshy)
+pnpm lint                 # oxlint
+pnpm lint:fix             # oxlint with auto-fix
+pnpm format               # oxfmt check
+pnpm format:fix           # oxfmt auto-fix
+pnpm inspect:build        # MCP Inspector against built server
+pnpm inspect:dev          # MCP Inspector against source (tsx, no build needed)
 ```
 
 ## Creating a New Tool
@@ -117,8 +117,8 @@ npm run inspect:dev      # MCP Inspector against source (tsx, no build needed)
 ## Pull Requests
 
 - **Always update `CHANGELOG.md`** — add entry under `Unreleased` with PR number
-- All tests must pass: `npm test`
-- Lint and format must pass: `npm run lint && npm run format`
+- All tests must pass: `pnpm test`
+- Lint and format must pass: `pnpm lint && pnpm format`
 
 ## Important Constraints
 

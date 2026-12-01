@@ -5,10 +5,11 @@ Thank you for your interest in contributing! Please read this guide before submi
 ## Getting Started
 
 ```bash
-git clone https://github.com/mapbox/mcp-docs-server.git
-cd mcp-docs-server
-npm install
-npm test
+git clone https://github.com/mapbox/mcp-server.git
+cd mcp-server
+pnpm install
+cd servers/docs
+pnpm test
 ```
 
 ## Pull Requests
