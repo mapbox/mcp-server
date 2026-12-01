@@ -28,6 +28,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Lint
+        run: pnpm -r lint
+
+      - name: Check formatting
+        run: pnpm -r format
+
       - name: Compile typescript
         run: pnpm -r build
 
