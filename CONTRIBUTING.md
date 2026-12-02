@@ -11,14 +11,14 @@ pnpm install
 pnpm --filter @mapbox/mcp-server test
 ```
 
-The repo is a [pnpm](https://pnpm.io) workspace, and the server is the `@mapbox/mcp-server` package in `servers/mcp-server/`. The commands below run from that folder. The DevKit server, `@mapbox/mcp-devkit-server`, is in `servers/devkit/` and works the same way.
+The repo is a [pnpm](https://pnpm.io) workspace, and the server is the `@mapbox/mcp-server` package in `servers/mcp-server/`. The commands below run from that folder. The DevKit server, `@mapbox/mcp-devkit-server`, in `servers/devkit/`, and the docs server, `@mapbox/mcp-docs-server`, in `servers/docs/`, work the same way.
 
 A Mapbox access token with appropriate scopes is required for most tools. Set `MAPBOX_ACCESS_TOKEN` in your environment.
 
 ## Pull Requests
 
 - Keep PRs small and focused on a single change
-- **Always update the `CHANGELOG.md` of the package you change** (`servers/mcp-server/` or `servers/devkit/`) — add your entry under the `Unreleased` section with the PR number
+- **Always update the `CHANGELOG.md` of the package you change** (`servers/mcp-server/`, `servers/devkit/` or `servers/docs/`) — add your entry under the `Unreleased` section with the PR number
 - All CI checks must pass before merging (lint, format, tests)
 - At least one maintainer approval is required
 
