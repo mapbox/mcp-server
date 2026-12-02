@@ -42,7 +42,7 @@ The easiest way to install this MCP server is using the pre-built DXT package:
 
 **⚠️ Important: Make sure you have the latest version of Claude Desktop installed. DXT support requires recent versions of Claude Desktop to function properly.**
 
-**[📦 Download DXT Package](https://github.com/mapbox/mcp-devkit-server/releases/latest/download/mcp-devkit-server.dxt)**
+**[📦 Download the DXT package](https://github.com/mapbox/mcp-server/releases?q=mcp-devkit-server)** from the newest `mcp-devkit-server@v…` release (0.10.0 and earlier are on the [old repo's releases](https://github.com/mapbox/mcp-devkit-server/releases))
 
 ### Installation Steps
 

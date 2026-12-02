@@ -28,7 +28,7 @@ New features require unit tests with coverage goals targeting critical logic pat
 Critical testing rules:
 
 - Mock external services and APIs; do not make real network calls in tests
-- After adding/removing tools, update snapshots: `npm test -- src/tools/tool-naming-convention.test.ts --updateSnapshot`
+- After adding/removing tools, update snapshots: `pnpm test test/tools/tool-naming-convention.test.ts --updateSnapshot`
 - Never update snapshots without understanding what changed
 - Test files follow the pattern: `*.test.ts` alongside `*.tool.ts` and `*.schema.ts`
 
@@ -94,8 +94,8 @@ Changes flow through pull requests requiring approval from core maintainers:
 
 - Keep PRs focused on a single logical change
 - Reference issues in PR descriptions
-- Run tests and linting before pushing: `npm test && npm run lint`
-- Build must succeed: `npm run build`
+- Run tests and linting before pushing: `pnpm test && pnpm lint`
+- Build must succeed: `pnpm build`
 
 **Out of Scope:**
 
@@ -119,7 +119,7 @@ Observability is opt-in via OpenTelemetry. Enable only when debugging:
 
 - Tracing is disabled by default
 - Set `OTEL_EXPORTER_OTLP_ENDPOINT` to enable
-- Use Jaeger for local development: `npm run tracing:jaeger:start`
+- Use Jaeger for local development: `pnpm tracing:jaeger:start`
 - See `docs/tracing.md` for detailed configuration
 
 **Security-Sensitive Change Review:**
@@ -138,7 +138,8 @@ This doesn't apply to every PR, only ones where getting it wrong could expose on
 The project includes Docker support for containerized deployment:
 
 ```bash
-docker build -t mapbox-mcp-devkit .
+# from the repo root
+docker build -f servers/devkit/Dockerfile -t mapbox-mcp-devkit .
 docker run -e MAPBOX_ACCESS_TOKEN="..." mapbox-mcp-devkit
 ```
 
@@ -151,23 +152,22 @@ Setup and development workflow:
 pnpm install
 
 # Run tests
-npm test
+pnpm test
 
 # Build project
-npm run build
+pnpm build
 
 # Lint and format
-npm run lint:fix
-npm run format:fix
+pnpm lint:fix
+pnpm format:fix
 
 # Generate new tool
 npx plop create-tool
 
 # Interactive testing
-npm run inspect:build
+pnpm inspect:build
 
-# Create DXT package
-npx @anthropic-ai/dxt pack
+# Create a DXT package: see "Building the DXT Package Locally" in the README
 ```
 
 ## Common Pitfalls

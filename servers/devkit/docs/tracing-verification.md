@@ -8,7 +8,7 @@ This guide shows how to verify that OpenTelemetry tracing is working correctly w
 
 ```bash
 # Start Jaeger in Docker (requires Docker to be installed)
-npm run tracing:jaeger:start
+pnpm tracing:jaeger:start
 ```
 
 This starts Jaeger with:
@@ -30,7 +30,7 @@ cp .env.example .env
 
 ```bash
 # Build and run the MCP inspector
-npm run inspect:build
+pnpm inspect:build
 ```
 
 This will:
@@ -66,7 +66,7 @@ In the MCP inspector:
 ### 6. Stop Jaeger (When done)
 
 ```bash
-npm run tracing:jaeger:stop
+pnpm tracing:jaeger:stop
 ```
 
 ## What to Look For

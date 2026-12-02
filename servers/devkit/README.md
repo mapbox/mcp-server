@@ -64,22 +64,25 @@ Get started by integrating with your preferred AI development environment:
 
 This MCP server can be packaged as a DXT (Desktop Extension) file for easy distribution and installation. DXT is a standardized format for distributing local MCP servers, similar to browser extensions.
 
-#### Creating the DXT Package
+#### Getting the DXT Package
 
-To create a DXT package:
+Every release attaches `mcp-devkit-server.dxt`. Download it from the newest [devkit release](https://github.com/mapbox/mcp-server/releases?q=mcp-devkit-server) (0.10.0 and earlier are on the [old repo's releases](https://github.com/mapbox/mcp-devkit-server/releases)).
+
+#### Building the DXT Package Locally
+
+The DXT packer leaves out `node_modules/.pnpm`, where pnpm keeps every transitive dependency, so a DXT packed in `servers/devkit` can't start. Pack a flat production copy instead, the same way the release workflow does. From the repo root:
 
 ```bash
-# Install the DXT CLI tool
-npm install -g @anthropic-ai/dxt
-
-# Build the server first
-npm run build
-
-# Create the DXT package
+pnpm install
+pnpm --filter @mapbox/mcp-devkit-server build
+pnpm --filter @mapbox/mcp-devkit-server deploy --prod --config.inject-workspace-packages=true /tmp/devkit-dxt
+cp servers/devkit/manifest.json /tmp/devkit-dxt/
+cd /tmp/devkit-dxt
+pnpm install --frozen-lockfile --prod --ignore-scripts --config.node-linker=hoisted
 npx @anthropic-ai/dxt pack
 ```
 
-This will generate `mcp-devkit-server.dxt` using the configuration in `manifest.json`.
+This generates `mcp-devkit-server.dxt` using the configuration in `manifest.json`.
 
 The DXT package includes:
 
@@ -94,7 +97,7 @@ For quick access, you can use our hosted MCP endpoint:
 
 **Endpoint**: https://mcp-devkit.mapbox.com/mcp
 
-For detailed setup instructions for different clients and API usage, see the [Hosted MCP Server Guide](https://github.com/mapbox/mcp-server/blob/main/docs/hosted-mcp-guide.md). Note: This guide references the standard MCP endpoint - you'll need to update the endpoint URL to use the devkit endpoint above.
+For detailed setup instructions for different clients and API usage, see the [Hosted MCP Server Guide](https://github.com/mapbox/mcp-server/blob/main/servers/mcp-server/docs/hosted-mcp-guide.md). Note: This guide references the standard MCP endpoint - you'll need to update the endpoint URL to use the devkit endpoint above.
 
 ### Getting Your Mapbox Access Token
 
@@ -1063,7 +1066,7 @@ This server includes comprehensive distributed tracing using OpenTelemetry (OTEL
 
 ```bash
 # 1. Start Jaeger (Docker required)
-npm run tracing:jaeger:start
+pnpm tracing:jaeger:start
 
 # 2. Configure environment
 cp .env.example .env
@@ -1071,12 +1074,12 @@ cp .env.example .env
 # OTEL_EXPORTER_OTLP_ENDPOINT is already set to http://localhost:4318
 
 # 3. Run the server
-npm run inspect:build
+pnpm inspect:build
 
 # 4. View traces at http://localhost:16686
 
 # 5. Stop Jaeger when done
-npm run tracing:jaeger:stop
+pnpm tracing:jaeger:stop
 ```
 
 ### Supported Backends
@@ -1127,28 +1130,28 @@ The project includes snapshot tests to ensure tool integrity and prevent acciden
 1. **Adding a new tool**: After creating a new tool, run the test with snapshot update flag:
 
    ```sh
-   npm test -- test/tools/tool-naming-convention.test.ts --updateSnapshot
+   pnpm test test/tools/tool-naming-convention.test.ts --updateSnapshot
    ```
 
 2. **Removing a tool**: After removing a tool, update the snapshot:
 
    ```sh
-   npm test -- src/tools/tool-naming-convention.test.ts --updateSnapshot
+   pnpm test test/tools/tool-naming-convention.test.ts --updateSnapshot
    ```
 
 3. **Modifying tool metadata**: If you change a tool's name or description, update the snapshot:
    ```sh
-   npm test -- src/tools/tool-naming-convention.test.ts --updateSnapshot
+   pnpm test test/tools/tool-naming-convention.test.ts --updateSnapshot
    ```
 
 **Running snapshot tests:**
 
 ```sh
 # Run all tests (snapshot will fail if tools have changed)
-npm test
+pnpm test
 
 # Update snapshots after intentional changes
-npm test -- --updateSnapshot
+pnpm test --updateSnapshot
 ```
 
 **Important**: Only update snapshots when you have intentionally added, removed, or modified tools. Unexpected snapshot failures indicate accidental changes to the tool structure.
@@ -1159,14 +1162,14 @@ npm test -- --updateSnapshot
 
 ```sh
 # Run the built image
-npm run inspect:build
+pnpm inspect:build
 ```
 
 #### Using Docker
 
 ```sh
-# Build the Docker image
-docker build -t mapbox-mcp-devkit .
+# Build the Docker image, from the repo root
+docker build -f servers/devkit/Dockerfile -t mapbox-mcp-devkit .
 
 # Run and inspect the server
 npx @modelcontextprotocol/inspector docker run -i --rm --env MAPBOX_ACCESS_TOKEN="YOUR_TOKEN" mapbox-mcp-devkit
@@ -1207,12 +1210,12 @@ src/tools/your-tool-name-tool/
 5. **Update the snapshot test** to include the new tool:
 
    ```sh
-   npm test -- src/tools/tool-naming-convention.test.ts --updateSnapshot
+   pnpm test test/tools/tool-naming-convention.test.ts --updateSnapshot
    ```
 
 6. **Run all tests** to ensure everything works:
    ```sh
-   npm test
+   pnpm test
    ```
 
 **Schema separation benefits:**
@@ -1284,40 +1287,12 @@ node dist/esm/index.js --disable-mcp-ui
 
 ## Release Process
 
-Follow these steps to publish a new release:
+Releases go through the [mcp-server-publisher](https://github.com/mapbox/mcp-server-publisher) workflow. Don't tag by hand: this repo's `v<version>` tags belong to `@mapbox/mcp-server`, and pushed tags can't be moved or deleted.
 
-1. **Bump the version in `package.json`** to the target version (e.g., `1.0.0`).
-
-2. **Sync versions** across `manifest.json` and `server.json`:
-
-   ```bash
-   node scripts/sync-manifest-version.cjs
-   ```
-
-   This reads the version from `package.json` and updates `manifest.json` and `server.json` (including `packages[0].version`) to match.
-
-3. **Prepare the changelog** — this replaces the "Unreleased" heading with the version and date:
-
-   ```bash
-   npm run changelog:prepare-release 1.0.0
-   ```
-
-4. **Commit, tag, and push:**
-
-   ```bash
-   git add package.json manifest.json server.json CHANGELOG.md
-   git commit -m "Release v1.0.0"
-   git tag v1.0.0
-   git push && git push --tags
-   ```
-
-5. **Publish via the [mcp-server-publisher](https://github.com/mapbox/mcp-server-publisher) workflow:**
-   - Go to the Actions tab in the `mcp-server-publisher` repo
-   - Select "Release MCP Server"
-   - Choose `mcp-devkit-server` from the repository dropdown
-   - Enter the version — it **must exactly match** the `package.json` version
-   - Leave the branch field empty for stable releases (or specify a branch for dev releases)
-   - The workflow will: build, test, publish to NPM (`@mapbox/mcp-devkit-server`), publish to the MCP Registry, create a DXT package, and create a GitHub Release
+1. Go to Actions > "Manual Release MCP Server to NPM and MCP Registry" in `mcp-server-publisher`.
+2. Select `mcp-server` from the repository dropdown and set `package_path` to `servers/devkit`.
+3. Enter the version. Leave the branch empty for a stable release, or name a branch for a dev release.
+4. The workflow bumps `package.json`, syncs `manifest.json` and `server.json`, and prepares the CHANGELOG on a `release/mcp-devkit-server@v<version>` branch. It then builds, tests, publishes to npm (`@mapbox/mcp-devkit-server`) and the MCP Registry, and creates the `mcp-devkit-server@v<version>` tag and a GitHub release with the DXT.
 
 ### Version Files
 
@@ -1347,4 +1322,3 @@ We welcome contributions to the Mapbox Development MCP Server! Please review our
 - **[Engineering Standards (docs/engineering_standards.md)](./docs/engineering_standards.md)** - Comprehensive guidelines for all contributors
 - **[CLAUDE.md](./CLAUDE.md)** - Architecture and technical patterns
 - **[AGENTS.md](./AGENTS.md)** - Critical patterns and common errors for AI agents
-- **[GitHub Copilot Guidelines](./.github/copilot-instructions.md)** - Copilot-specific development practices

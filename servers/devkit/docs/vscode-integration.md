@@ -9,13 +9,13 @@ This guide explains how to configure Visual Studio Code for use with the Mapbox 
 - Mapbox MCP DevKit Server built locally
 
 ```sh
-# from repository root:
+# from the mapbox/mcp-server repository root:
 # using node
-npm install
-npm run build
+pnpm install
+pnpm --filter @mapbox/mcp-devkit-server build
 
 # or alternatively, using docker
-docker build -t mapbox-mcp-devkit .
+docker build -f servers/devkit/Dockerfile -t mapbox-mcp-devkit .
 ```
 
 ## Setup Instructions
@@ -143,7 +143,7 @@ If the Mapbox DevKit Server doesn't appear in VS Code's MCP servers:
 
 If you see JSON-RPC or parsing errors in the Output panel:
 
-1. **Build fresh**: Run `npm run build` to ensure you have the latest build
+1. **Build fresh**: Run `pnpm build` to ensure you have the latest build
 2. **Path verification**: For Node version, verify the path to `dist/esm/index.js` is correct and absolute
 3. **Check logs**: Open "Output" panel → Select "MCP" from dropdown to see detailed logs
 

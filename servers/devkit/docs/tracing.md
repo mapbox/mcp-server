@@ -133,7 +133,7 @@ The server supports **any OTLP-compatible observability backend**. Configuration
 ### Development
 
 - **Jaeger**: Local development with Docker (see Quick Start)
-  - `npm run tracing:jaeger:start`
+  - `pnpm tracing:jaeger:start`
   - Endpoint: `http://localhost:4318`
   - UI: `http://localhost:16686`
 
@@ -193,15 +193,15 @@ cp .env.example .env
 
 ```bash
 # Start Jaeger (Docker)
-npm run tracing:jaeger:start
+pnpm tracing:jaeger:start
 
 # Build and run the server with MCP inspector
-npm run inspect:build
+pnpm inspect:build
 
 # View traces at http://localhost:16686
 
 # Stop Jaeger when done
-npm run tracing:jaeger:stop
+pnpm tracing:jaeger:stop
 ```
 
 ### 3. AWS X-Ray Integration
@@ -219,7 +219,7 @@ npm run tracing:jaeger:stop
 # See: https://aws-otel.github.io/docs/getting-started/collector
 
 # Start the server
-npm run inspect:build
+pnpm inspect:build
 ```
 
 ## Trace Structure

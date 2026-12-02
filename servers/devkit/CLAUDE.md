@@ -51,8 +51,8 @@ This server is the `@mapbox/mcp-devkit-server` package in `servers/devkit/` of t
 pnpm install           # From the repo root
 cd servers/devkit
 pnpm test
-pnpm run build
-pnpm run inspect:build  # Interactive MCP inspector
+pnpm build
+pnpm inspect:build  # Interactive MCP inspector
 ```
 
 **New tool creation:**
@@ -76,7 +76,7 @@ Generates three files: `*.input.schema.ts`, `*.output.schema.ts`, and `*.test.ts
 
 **Testing workflow:**
 
-- After adding/removing tools: `npm test -- src/tools/tool-naming-convention.test.ts --updateSnapshot`
+- After adding/removing tools: `pnpm test test/tools/tool-naming-convention.test.ts --updateSnapshot`
 - Never update snapshots without verifying changes
 - Tool snapshots capture class names, tool names, and descriptions
 
@@ -100,7 +100,7 @@ When preparing a new release:
    ```
 3. **Prepare the changelog** (replaces "Unreleased" with version and date):
    ```bash
-   npm run changelog:prepare-release 1.0.0
+   pnpm changelog:prepare-release 1.0.0
    ```
 4. **Publish via the [mcp-server-publisher](https://github.com/mapbox/mcp-server-publisher) workflow**, which runs steps 1 to 3 for you:
    - Go to Actions > "Manual Release MCP Server to NPM and MCP Registry"
