@@ -1,6 +1,6 @@
 # Dependency Patches
 
-Patches in this directory are applied to npm dependencies after `npm install` by [patch-package](https://github.com/ds300/patch-package) (see the `postinstall` script). There are none at the moment.
+There are no dependency patches at the moment. This folder only keeps their history. The package used to run patch-package on `postinstall`, which made every npm install of the package pull in patch-package and run it with nothing to apply. Both were removed after the move to the pnpm workspace.
 
 ## History
 
@@ -12,6 +12,4 @@ SDK v2 accepts any [Standard Schema](https://standardschema.dev/) as a tool's `o
 
 ## Adding a patch
 
-1. Edit the file in `node_modules/<package>/`.
-2. Run `npx patch-package <package>`.
-3. Commit the generated file in this directory and describe it here.
+Use pnpm's built-in patching from the repo root: `pnpm patch <package>@<version>`, edit the copy it opens, then `pnpm patch-commit <path>`. pnpm writes the patch under the root `patches/` folder and records it in `pnpm-workspace.yaml`, so it applies to installs in this repo. Patches don't reach npm users of `@mapbox/mcp-server`.

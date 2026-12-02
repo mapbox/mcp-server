@@ -22,7 +22,6 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "lint": "oxlint -c ../../.oxlintrc.json src test examples",
     "lint:fix": "oxlint -c ../../.oxlintrc.json --fix src test examples",
-    "postinstall": "patch-package || (cd ../../.. && node ./node_modules/patch-package/index.js --patch-dir ./node_modules/@mapbox/mcp-server/patches) || true",
     "spellcheck": "cspell \"*.md\" \"src/**/*.ts\" \"test/**/*.ts\" \"examples/**/*.ts\"",
     "sync-manifest": "node scripts/sync-manifest-version.cjs",
     "test": "vitest",
@@ -86,7 +85,6 @@
     "@opentelemetry/semantic-conventions": "^1.40.0",
     "@turf/turf": "^7.3.1",
     "ipaddr.js": "^2.4.0",
-    "patch-package": "^8.0.1",
     "zod": "^4.6.7"
   },
   "tshy": {
