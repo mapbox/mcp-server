@@ -246,9 +246,6 @@ importers:
       cspell:
         specifier: ^9.2.1
         version: 9.8.0
-      patch-package:
-        specifier: ^8.0.1
-        version: 8.0.1
       plop:
         specifier: ^4.0.1
         version: 4.0.5(@types/node@22.20.5)

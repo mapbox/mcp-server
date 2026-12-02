@@ -15,7 +15,7 @@ Instructions for AI agents working with the Mapbox MCP DevKit Server. For projec
 
 **Testing:**
 
-- After adding/removing tools: `npm test -- src/tools/tool-naming-convention.test.ts --updateSnapshot`
+- After adding/removing tools: `pnpm test test/tools/tool-naming-convention.test.ts --updateSnapshot`
 - Never update snapshots without verifying changes
 - Tool snapshots capture class names (TypeScript `PascalCaseTool`), tool names (MCP `snake_case_tool`), and descriptions
 
@@ -52,10 +52,10 @@ Instructions for AI agents working with the Mapbox MCP DevKit Server. For projec
 Run `pnpm install` from the repo root (this is `servers/devkit/` in the mapbox/mcp-server pnpm workspace), then these from `servers/devkit/`:
 
 ```bash
-npm run build                    # Always build before running
-npm test                         # Run all tests
+pnpm build                    # Always build before running
+pnpm test                         # Run all tests
 npx plop create-tool             # Generate new tool scaffold
-npm run lint:fix && npm run format:fix  # Fix code style
+pnpm lint:fix && pnpm format:fix  # Fix code style
 ```
 
 ## Development Workflow

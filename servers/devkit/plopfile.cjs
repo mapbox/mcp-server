@@ -118,9 +118,9 @@ module.exports = function (plop) {
             console.log('3. Implement the tool logic in the execute method');
             console.log('4. Update the test cases with actual test data');
             console.log('5. Update the snapshot test to include the new tool:');
-            console.log('   npm test -- src/tools/tool-naming-convention.test.ts --updateSnapshot');
+            console.log('   pnpm test test/tools/tool-naming-convention.test.ts --updateSnapshot');
             console.log('6. Run all tests to ensure everything works:');
-            console.log('   npm test');
+            console.log('   pnpm test');
 
             return actions;
         },

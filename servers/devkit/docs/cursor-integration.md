@@ -110,7 +110,7 @@ If the Mapbox DevKit Server doesn't appear in Cursor's MCP tools:
 If you see JSON-RPC or parsing errors:
 
 1. If using Node version, verify the path to `dist/esm/index.js` is correct
-2. Run `npm run build` to ensure the latest build is available
+2. Run `pnpm build` to ensure the latest build is available
 
 ### Tool Execution Failures
 
