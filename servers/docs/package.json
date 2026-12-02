@@ -17,7 +17,7 @@
     "format": "oxfmt -c ../../.oxfmtrc.json --check src test",
     "format:fix": "oxfmt -c ../../.oxfmtrc.json src test",
     "generate-version": "node scripts/build-helpers.cjs generate-version",
-    "inspect:build": "pnpm run build && npx @modelcontextprotocol/inspector node dist/esm/index.js",
+    "inspect:build": "pnpm build && npx @modelcontextprotocol/inspector node dist/esm/index.js",
     "inspect:dev": "npx @modelcontextprotocol/inspector npx -y tsx src/index.ts",
     "lint": "oxlint -c ../../.oxlintrc.json src test",
     "lint:fix": "oxlint -c ../../.oxlintrc.json --fix src test",

@@ -23,8 +23,8 @@
  * Usage:
  *   node scripts/check-llms-links.cjs
  *   node scripts/check-llms-links.cjs --deep
- *   npm run check-llms-links
- *   npm run check-llms-links:deep
+ *   pnpm check-llms-links
+ *   pnpm check-llms-links:deep
  */
 
 const fs = require('node:fs');

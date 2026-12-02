@@ -51,8 +51,10 @@ claude mcp add mapbox-docs -- npx -y @mapbox/mcp-docs-server
 
 **Build the image:**
 
+From the mapbox/mcp-server repo root:
+
 ```bash
-docker build -t mapbox/mcp-docs-server .
+docker build -f servers/docs/Dockerfile -t mapbox/mcp-docs-server .
 ```
 
 **Or pull from the registry:**

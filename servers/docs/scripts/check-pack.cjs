@@ -6,7 +6,7 @@
 // for a deliberate removal such as dropping a tool.
 //
 // Usage: node scripts/check-pack.cjs [packageDir] [--allow-removed]
-// Run it after `npm run build`.
+// Run it after `pnpm build`.
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');

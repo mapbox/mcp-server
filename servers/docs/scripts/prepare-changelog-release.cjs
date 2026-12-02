@@ -10,7 +10,7 @@
  *
  * Usage:
  *   node scripts/prepare-changelog-release.cjs <version>
- *   npm run changelog:prepare-release <version>
+ *   pnpm changelog:prepare-release <version>
  *
  * Example:
  *   node scripts/prepare-changelog-release.cjs 1.0.0
@@ -71,9 +71,10 @@ function prepareChangelogRelease(version) {
   console.log('');
   console.log('Next steps:');
   console.log('  1. Review CHANGELOG.md');
-  console.log('  2. Commit changes: git add CHANGELOG.md && git commit -m "Release v' + version + '"');
-  console.log('  3. Create tag: git tag v' + version);
-  console.log('  4. Push: git push && git push --tags');
+  console.log(
+    '  2. Release with the mcp-server-publisher workflow (package_path: servers/docs).'
+  );
+  console.log(`     It tags mcp-docs-server@v${version}. Don't tag by hand.`);
 }
 
 // Process command line arguments
