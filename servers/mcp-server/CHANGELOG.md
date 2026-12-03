@@ -12,7 +12,7 @@
 
 ### Bug Fixes
 
-- **VS Code: the map no longer stays on "Loading…" (#PR).** GL JS parses tiles in `blob:` workers. We declared `blob:` only in `workerDomains`, which isn't in the MCP Apps spec, and VS Code's CSP has no `worker-src`, so workers fall back to `script-src`, built from `resourceDomains`. The workers were blocked, so the globe stayed blank and the map never loaded. `blob:` is now in `resourceDomains` too.
+- **VS Code: the map no longer stays on "Loading…" (#350).** GL JS parses tiles in `blob:` workers. We declared `blob:` only in `workerDomains`, which isn't in the MCP Apps spec, and VS Code's CSP has no `worker-src`, so workers fall back to `script-src`, built from `resourceDomains`. The workers were blocked, so the globe stayed blank and the map never loaded. `blob:` is now in `resourceDomains` too.
 
 ### Maintenance
 
