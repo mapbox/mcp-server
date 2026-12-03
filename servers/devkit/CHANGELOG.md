@@ -1,9 +1,5 @@
 ## Unreleased
 
-### Bug Fixes
-
-- **VS Code: map previews no longer stay blank (#351).** The map preview and style comparison apps run Mapbox GL JS, which parses tiles in `blob:` workers. `blob:` was only in `workerDomains`, which isn't in the MCP Apps spec, and VS Code's CSP has no `worker-src`, so workers fall back to `script-src`, which it builds from `resourceDomains`. The workers were blocked and the map never loaded. `blob:` is now in `resourceDomains` too, as in mapbox/mcp-server#350.
-
 ### Maintenance
 
 - **DevKit moved into the mapbox/mcp-server monorepo, in `servers/devkit` (mapbox/mcp-server#346).** Step 3 of the MCP monorepo (AGI-1279). Nothing changes for users: the package name, version line, exports, `bin` and the ESM and CommonJS builds are the same, and `npm pack` publishes the same 842 files.
@@ -15,6 +11,17 @@
   - **DXT:** each release attaches `mcp-devkit-server.dxt`. The README explains how to pack one locally from a flat `pnpm deploy` copy, since a DXT packed in a pnpm package folder can't start.
   - **`postinstall` removed:** it ran patch-package, a dev dependency, so it never did anything for npm users, and there are no patches. Patches would now use `pnpm patch`.
   - **Lint and format:** devkit drops ESLint and prettier for the workspace's oxlint and oxfmt (mapbox/mcp-server#345), with the same root configs as mcp-server. Most of the code change is `import type` fixes from `oxlint --fix`. Formatting is unchanged, since devkit was already at prettier's default width of 80 (the `prettier` key in package.json won over `.prettierrc`'s 100).
+
+## 0.10.1 - 2026-12-03
+
+Released from mapbox/mcp-devkit-server before the move.
+
+### Bug Fixes
+
+- **VS Code: map previews no longer stay blank (mapbox/mcp-devkit-server#157, and #351 here).** The map preview and style comparison apps run Mapbox GL JS, which parses tiles in `blob:` workers. `blob:` was only in `workerDomains`, which isn't in the MCP Apps spec, and VS Code's CSP has no `worker-src`, so workers fall back to `script-src`, which it builds from `resourceDomains`. The workers were blocked and the map never loaded. `blob:` is now in `resourceDomains` too, as in mapbox/mcp-server#350.
+
+### Maintenance
+
 - **Declare dependencies npm was only hoisting (#154, same as mapbox/mcp-server#337).** `@opentelemetry/core`, whose types the redacting span exporter uses, was imported but never declared, and only resolved because npm hoists it from `@opentelemetry/sdk-trace`. pnpm, which the MCP monorepo will use, can't resolve undeclared packages. Also types the `setupHttpRequest` test helper's mock so its return type can be named under pnpm. No change under npm.
 
 ## 0.10.0 - 2026-11-11
