@@ -429,3 +429,17 @@ describe('MapPreviewUIResource — merged tool-result dispatch', () => {
     expect(initialized()).toBe(true);
   });
 });
+
+// VS Code's CSP has no worker-src, so GL JS's blob: workers need blob: in
+// resourceDomains, which it uses for script-src.
+describe('MapPreviewUIResource CSP', () => {
+  it('allows blob: workers through resourceDomains', async () => {
+    const result = await new MapPreviewUIResource()['readCallback'](
+      uri,
+      extra()
+    );
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const csp = (result.contents[0] as any)._meta.ui.csp;
+    expect(csp.resourceDomains).toContain('blob:');
+  });
+});

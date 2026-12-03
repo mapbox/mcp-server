@@ -290,7 +290,11 @@ export class StyleComparisonUIResource extends BaseResource {
             ui: {
               csp: {
                 connectDomains: ['https://*.mapbox.com'],
-                resourceDomains: ['https://api.mapbox.com'],
+                // GL JS runs its workers from blob: URLs. VS Code's CSP has
+                // no worker-src, so workers fall back to script-src, which it
+                // builds from resourceDomains; workerDomains isn't in the
+                // MCP Apps spec, and without blob: here the map never loads.
+                resourceDomains: ['https://api.mapbox.com', 'blob:'],
                 workerDomains: ['blob:']
               },
               preferredSize: {
