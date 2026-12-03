@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.19.0 - 2026-12-03
+
 ### Features
 
 - **`search_and_geocode_tool` takes a `limit` (#344).** It always asked Search Box for 10 results, so a lookup for one named place still put ten into the model's context. `limit` (1-10, default 10) lets the model ask for fewer. The map preview's self-fetch sends the same `limit`, so it shows the same results as the reply. Leaving it out keeps the old behavior.
