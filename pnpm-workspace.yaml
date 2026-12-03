@@ -2,8 +2,10 @@ packages:
   - 'servers/*'
 
 # Dependencies allowed to run install scripts. esbuild (for tsx and vitest)
-# needs its binary; protobufjs's script is optional.
+# needs its binary; protobufjs's script is optional. ext-apps 0.3 (from
+# @mcp-ui/server, for devkit) only sets up Bun for its own development.
 allowBuilds:
+  '@modelcontextprotocol/ext-apps': false
   esbuild: true
   protobufjs: false
 

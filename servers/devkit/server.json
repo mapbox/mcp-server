@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mapbox/mcp-devkit-server",
+  "description": "Provides AI assistants with direct access to Mapbox developer APIs and documentation.",
+  "repository": {
+    "url": "https://github.com/mapbox/mcp-server",
+    "source": "github",
+    "subfolder": "servers/devkit"
+  },
+  "version": "0.10.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "runtimeHint": "npx",
+      "version": "0.10.0",
+      "identifier": "@mapbox/mcp-devkit-server",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "description": "Your Mapbox access token. See docs for required scopes.",
+          "format": "string",
+          "isRequired": true,
+          "isSecret": true,
+          "name": "MAPBOX_ACCESS_TOKEN"
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp-devkit.mapbox.com/mcp"
+    }
+  ]
+}

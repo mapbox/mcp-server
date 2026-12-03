@@ -19,6 +19,13 @@ permissions:
 jobs:
   check-pack:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - '@mapbox/mcp-server'
+          - '@mapbox/mcp-devkit-server'
+    name: check-pack (${{ matrix.package }})
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,9 +44,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Compile typescript
-        run: pnpm --filter @mapbox/mcp-server run build
+        run: pnpm --filter ${{ matrix.package }} run build
 
       - name: Check npm package contents
         env:
           PACK_ALLOW_REMOVED: ${{ contains(github.event.pull_request.labels.*.name, 'pack-files-removed') }}
-        run: pnpm --filter @mapbox/mcp-server run check:pack
+        run: pnpm --filter ${{ matrix.package }} run check:pack

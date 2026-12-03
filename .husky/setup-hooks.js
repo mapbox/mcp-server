@@ -11,6 +11,8 @@ writeFileSync(
   `#!/usr/bin/env sh
 pnpm --filter @mapbox/mcp-server run sync-manifest
 git add servers/mcp-server/manifest.json
+pnpm --filter @mapbox/mcp-devkit-server run sync-manifest
+git add servers/devkit/manifest.json
 pnpm exec lint-staged`
 );
 
