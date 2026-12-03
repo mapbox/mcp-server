@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Bug Fixes
+
+- **VS Code: map previews no longer stay blank (#PR).** The map preview and style comparison apps run Mapbox GL JS, which parses tiles in `blob:` workers. `blob:` was only in `workerDomains`, which isn't in the MCP Apps spec, and VS Code's CSP has no `worker-src`, so workers fall back to `script-src`, which it builds from `resourceDomains`. The workers were blocked and the map never loaded. `blob:` is now in `resourceDomains` too, as in mapbox/mcp-server#350.
+
 ### Maintenance
 
 - **DevKit moved into the mapbox/mcp-server monorepo, in `servers/devkit` (mapbox/mcp-server#346).** Step 3 of the MCP monorepo (AGI-1279). Nothing changes for users: the package name, version line, exports, `bin` and the ESM and CommonJS builds are the same, and `npm pack` publishes the same 842 files.

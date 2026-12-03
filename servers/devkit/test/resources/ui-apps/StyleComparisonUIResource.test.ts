@@ -112,3 +112,16 @@ describe('StyleComparisonUIResource message handling', () => {
     expect(initialized()).toBe(true);
   });
 });
+
+// VS Code's CSP has no worker-src, so GL JS's blob: workers need blob: in
+// resourceDomains, which it uses for script-src.
+describe('StyleComparisonUIResource CSP', () => {
+  it('allows blob: workers through resourceDomains', async () => {
+    const resource = new StyleComparisonUIResource();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const result = await resource.readCallback(uri, {} as any);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const csp = (result.contents[0] as any)._meta.ui.csp;
+    expect(csp.resourceDomains).toContain('blob:');
+  });
+});

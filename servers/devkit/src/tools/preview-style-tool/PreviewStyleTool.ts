@@ -29,7 +29,7 @@ export class PreviewStyleTool extends BaseTool<typeof PreviewStyleSchema> {
       resourceUri: 'ui://mapbox/map-preview/index.html',
       csp: {
         connectDomains: ['https://*.mapbox.com'],
-        resourceDomains: ['https://*.mapbox.com'],
+        resourceDomains: ['https://*.mapbox.com', 'blob:'],
         frameDomains: ['https://*.mapbox.com']
       }
     }
