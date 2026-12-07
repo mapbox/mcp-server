@@ -154,7 +154,9 @@ describe('QueryDatasourceTool', () => {
       _mbx: { distance: 0.4, distance_unit: 'km' }
     };
     const items = (
-      z.toJSONSchema(QueryDatasourceOutputSchema, { io: 'output' }) as {
+      z.toJSONSchema(QueryDatasourceOutputSchema, {
+        io: 'output'
+      }) as unknown as {
         properties: {
           features: { items: { properties: Record<string, unknown> } };
         };
