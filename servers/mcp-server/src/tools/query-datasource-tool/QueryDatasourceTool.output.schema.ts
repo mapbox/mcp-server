@@ -47,6 +47,10 @@ const QueryPageSchema = z.object({
     .describe(
       'Per property with few distinct values, the most common over the returned features (summary only)'
     ),
+  values_cut: z
+    .boolean()
+    .optional()
+    .describe('Some sample values were cut to 200 characters (summary only)'),
   stats_truncated: z
     .boolean()
     .optional()

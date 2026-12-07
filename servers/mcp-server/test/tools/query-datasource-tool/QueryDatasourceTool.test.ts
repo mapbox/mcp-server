@@ -128,7 +128,11 @@ describe('QueryDatasourceTool', () => {
     );
     expect(text).not.toContain('-105.123456789');
     expect(text).not.toContain('n'.repeat(201));
-    expect(text).toContain('raw: true');
+    expect(text).toContain(
+      'Only if you need exact geometries, every returned feature or full property values'
+    );
+    expect(text).toContain('raw: true and no continue');
+    expect(text).toContain('with the same raw value');
 
     const output = structuredOf<QueryDatasourceOutput>(result);
     expect(output.returned).toBe(60);
@@ -264,6 +268,15 @@ describe('QueryDatasourceTool', () => {
     expect(
       structuredOf<QueryDatasourceOutput>(result).sample![0]
     ).not.toHaveProperty('lnglat');
+  });
+
+  it('offers raw only when the summary leaves something out', async () => {
+    const { httpRequest } = setup({
+      ...PAGE,
+      _mbx: { complete: true, version: '42' }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(textOf(result)).not.toContain('raw: true');
   });
 
   it('says when nothing matched', async () => {
@@ -410,7 +423,13 @@ describe('QueryDatasourceTool', () => {
   });
 
   it('takes only datasource IDs the API accepts', () => {
-    for (const datasource of ['.', '..', 'owner.trails', 'a/b']) {
+    for (const datasource of [
+      '.',
+      '..',
+      'owner.trails',
+      'a/b',
+      'x'.repeat(65)
+    ]) {
       expect(
         QueryDatasourceInputSchema.safeParse({ ...QUERY, datasource }).success
       ).toBe(false);

@@ -111,34 +111,46 @@ function stats(
   return { numeric_stats, value_counts };
 }
 
-function sample(features: Feature[]): Record<string, unknown>[] {
+function sample(features: Feature[]): {
+  rows: Record<string, unknown>[];
+  cut: boolean;
+} {
   const rows: Record<string, unknown>[] = [];
   let chars = 0;
+  let cut = false;
   for (const f of features.slice(0, MAX_SAMPLE_ROWS)) {
+    let rowCut = false;
     const center = lnglat(f.geometry);
     const row = {
       id: f.id,
       ...(center && { lnglat: center }),
       properties: Object.fromEntries(
-        Object.entries(f.properties ?? {}).map(([k, v]) => [k, clip(v)])
+        Object.entries(f.properties ?? {}).map(([k, v]) => {
+          const clipped = clip(v);
+          if (clipped !== v) rowCut = true;
+          return [k, clipped];
+        })
       ),
       ...(f._mbx && { _mbx: f._mbx })
     };
     chars += JSON.stringify(row).length;
     if (chars > MAX_SAMPLE_CHARS) break;
     rows.push(row);
+    cut ||= rowCut;
   }
-  return rows;
+  return { rows, cut };
 }
 
 /** A page of matches as counts, stats and a sample, small enough for a model's context. */
 export function summarize(page: QueryDatasourceOutput): Summary {
   const features = page.features ?? [];
+  const { rows, cut } = sample(features);
   return {
     _mbx: page._mbx,
     returned: features.length,
     ...stats(features),
-    sample: sample(features)
+    sample: rows,
+    ...(cut && { values_cut: true })
   };
 }
 
@@ -151,7 +163,7 @@ export function summaryText(summary: Summary): string {
   ];
   if (_mbx.continue) {
     lines.push(
-      `More features may match: repeat the query unchanged with continue "${_mbx.continue}" for the next page.`
+      `More features may match: repeat the query unchanged, with the same raw value, with continue "${_mbx.continue}" for the next page.`
     );
   } else if (_mbx.distance_cutoff !== undefined) {
     const unit = (sample[0]?._mbx as { distance_unit?: string } | undefined)
@@ -198,11 +210,20 @@ export function summaryText(summary: Summary): string {
       'Sample left out: each feature is too long to show; narrow it with result.select.'
     );
   }
-  if (returned > 0) {
+  const missing = [
+    sample.some((row) => 'lnglat' in row) && 'exact geometries',
+    sample.length < returned && 'every returned feature',
+    summary.values_cut && 'full property values'
+  ].filter((need): need is string => Boolean(need));
+  if (missing.length) {
+    const needs =
+      missing.length === 1
+        ? missing[0]
+        : `${missing.slice(0, -1).join(', ')} or ${missing.at(-1)}`;
     lines.push(
       '',
-      'This is a summary. To get all returned features as GeoJSON, with exact geometries and full ' +
-        'property values, repeat the query with raw: true.'
+      `This is a summary. Only if you need ${needs}, get the GeoJSON: repeat the query with raw: ` +
+        'true and no continue, since a continue token only works with the same raw value.'
     );
   }
   return lines.join('\n');
