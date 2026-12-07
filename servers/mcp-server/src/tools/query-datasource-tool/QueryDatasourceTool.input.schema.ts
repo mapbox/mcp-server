@@ -37,7 +37,7 @@ const SpatialSchema = z
         distance: z
           .number()
           .positive()
-          .describe('At most 250 km in any unit: 155 mi, 820,000 ft.'),
+          .describe('At most 250 km (250,000 m, 155 mi, 820,000 ft).'),
         unit: z.enum(['m', 'km', 'ft', 'mi']).default('m')
       })
       .optional()
