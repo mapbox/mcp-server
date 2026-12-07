@@ -123,7 +123,9 @@ describe('QueryDatasourceTool', () => {
     expect(text).toContain('length_km: min 0, max 59, mean 29.5');
     expect(text).toContain('difficulty: "easy" (40), "hard" (20)');
     expect(text).not.toContain('name: "Trail');
-    expect(text).toContain('"lnglat":[-105.06173,40.1]');
+    expect(text).toContain(
+      '{"id":"t0","lnglat":[-105.06173,40.1],"properties":{"name":"Trail 0"'
+    );
     expect(text).not.toContain('-105.123456789');
     expect(text).not.toContain('n'.repeat(201));
     expect(text).toContain('raw: true');
@@ -152,7 +154,116 @@ describe('QueryDatasourceTool', () => {
     });
     const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
     expect(textOf(result)).toContain('"distance":0.4');
-    expect(textOf(result)).toContain('complete only up to a distance of 0.4');
+    expect(textOf(result)).toContain(
+      'complete only up to a distance of 0.4 km'
+    );
+  });
+
+  it('asks for bounding-box centers unless the query wants no geometry or raw', async () => {
+    const { httpRequest, mockHttpRequest } = setup();
+    const tool = new QueryDatasourceTool({ httpRequest });
+    const sent = () =>
+      JSON.parse(mockHttpRequest.mock.lastCall![1].body).result?.geometry;
+    await tool.run({ ...QUERY, result: { geometry: 'full' } });
+    expect(sent()).toBe('bbox_center');
+    await tool.run({ ...QUERY, result: undefined });
+    expect(sent()).toBe('bbox_center');
+    await tool.run({ ...QUERY, result: { geometry: 'none' } });
+    expect(sent()).toBe('none');
+    await tool.run({ ...QUERY, result: { geometry: 'full' }, raw: true });
+    expect(sent()).toBe('full');
+  });
+
+  it('keeps paging past an empty page', async () => {
+    const { httpRequest } = setup({
+      type: 'FeatureCollection',
+      features: [],
+      _mbx: { complete: false, continue: 'next-page', version: '42' }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(textOf(result)).not.toContain('No features matched');
+    expect(textOf(result)).toContain('0 features returned');
+    expect(textOf(result)).toContain('continue "next-page"');
+  });
+
+  it('keeps properties apart from the row id and location', async () => {
+    const { httpRequest } = setup({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          id: 'uuid-1',
+          geometry: { type: 'Point', coordinates: [-105.27, 40.01] },
+          properties: { id: 7, lnglat: 'here' }
+        }
+      ],
+      _mbx: { complete: true, version: '42' }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(structuredOf<QueryDatasourceOutput>(result).sample![0]).toEqual({
+      id: 'uuid-1',
+      lnglat: [-105.27, 40.01],
+      properties: { id: 7, lnglat: 'here' }
+    });
+  });
+
+  it('keeps a mean between the smallest and largest values', async () => {
+    const features = [0.0001, 0.0004, 1e13, 1e13 + 2].map((v, i) => ({
+      type: 'Feature',
+      id: `f${i}`,
+      geometry: null,
+      properties: { [i < 2 ? 'small' : 'big']: v }
+    }));
+    const { httpRequest } = setup({
+      type: 'FeatureCollection',
+      features,
+      _mbx: { complete: true, version: '42' }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    const { numeric_stats } = structuredOf<QueryDatasourceOutput>(result);
+    expect(numeric_stats!.small.mean).toBe(0.00025);
+    expect(numeric_stats!.big.mean).toBe(1e13);
+  });
+
+  it('counts no values for a column unique apart from its objects', async () => {
+    const features = ['a', 'b', { x: 1 }, { x: 1 }].map((v, i) => ({
+      type: 'Feature',
+      id: `f${i}`,
+      geometry: null,
+      properties: { mixed: v }
+    }));
+    const { httpRequest } = setup({
+      type: 'FeatureCollection',
+      features,
+      _mbx: { complete: true, version: '42' }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(
+      structuredOf<QueryDatasourceOutput>(result).value_counts
+    ).not.toHaveProperty('mixed');
+  });
+
+  it('says when features are too wide to sample', async () => {
+    const properties = Object.fromEntries(
+      Array.from({ length: 2000 }, (_, i) => [`p${i}`, i])
+    );
+    const { httpRequest } = setup({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', id: 'a', geometry: null, properties }],
+      _mbx: { complete: true, version: '42' }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(textOf(result)).toContain('narrow it with result.select');
+  });
+
+  it('mentions locations only when the rows have them', async () => {
+    const { httpRequest } = setup();
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(textOf(result)).toContain('Sample (1 of 1):');
+    expect(textOf(result)).not.toContain('lnglat');
+    expect(
+      structuredOf<QueryDatasourceOutput>(result).sample![0]
+    ).not.toHaveProperty('lnglat');
   });
 
   it('says when nothing matched', async () => {

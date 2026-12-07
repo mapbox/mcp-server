@@ -26,7 +26,7 @@ function clip(value: unknown): unknown {
     : value;
 }
 
-/** The center of a geometry's bounding box, rounded to about a meter. */
+/** The center of a geometry's bounding box, rounded to about a meter: approximate, and off for one crossing the antimeridian. */
 function lnglat(geometry: unknown): [number, number] | undefined {
   let west = Infinity;
   let south = Infinity;
@@ -34,11 +34,11 @@ function lnglat(geometry: unknown): [number, number] | undefined {
   let north = -Infinity;
   const walk = (node: unknown): void => {
     if (!Array.isArray(node)) return;
-    if (typeof node[0] === 'number') {
+    if (typeof node[0] === 'number' && typeof node[1] === 'number') {
       west = Math.min(west, node[0]);
       east = Math.max(east, node[0]);
-      south = Math.min(south, node[1] as number);
-      north = Math.max(north, node[1] as number);
+      south = Math.min(south, node[1]);
+      north = Math.max(north, node[1]);
     } else node.forEach(walk);
   };
   walk((geometry as { coordinates?: unknown } | null)?.coordinates);
@@ -67,15 +67,19 @@ function stats(
     (chars += key.length + JSON.stringify(entry).length) <= MAX_STATS_CHARS;
   for (const [key, values] of columns) {
     if (values.every((v) => typeof v === 'number')) {
-      const numbers = values as number[];
+      let min = Infinity;
+      let max = -Infinity;
+      let sum = 0;
+      for (const n of values as number[]) {
+        min = Math.min(min, n);
+        max = Math.max(max, n);
+        sum += n;
+      }
       const entry = {
-        min: Math.min(...numbers),
-        max: Math.max(...numbers),
-        mean:
-          Math.round(
-            (numbers.reduce((a, b) => a + b, 0) / numbers.length) * 1000
-          ) / 1000,
-        count: numbers.length
+        min,
+        max,
+        mean: Number((sum / values.length).toPrecision(6)),
+        count: values.length
       };
       if (!fits(key, entry))
         return { numeric_stats, value_counts, stats_truncated: true };
@@ -83,13 +87,16 @@ function stats(
       continue;
     }
     const counts = new Map<unknown, number>();
+    let counted = 0;
     for (const v of values) {
-      if (typeof v !== 'object') counts.set(v, (counts.get(v) ?? 0) + 1);
+      if (typeof v === 'object') continue;
+      counts.set(v, (counts.get(v) ?? 0) + 1);
+      counted++;
     }
     if (
       counts.size === 0 ||
       counts.size > MAX_DISTINCT_FOR_COUNTS ||
-      counts.size === values.length
+      counts.size === counted
     ) {
       continue;
     }
@@ -108,10 +115,11 @@ function sample(features: Feature[]): Record<string, unknown>[] {
   const rows: Record<string, unknown>[] = [];
   let chars = 0;
   for (const f of features.slice(0, MAX_SAMPLE_ROWS)) {
+    const center = lnglat(f.geometry);
     const row = {
       id: f.id,
-      lnglat: lnglat(f.geometry),
-      ...Object.fromEntries(
+      ...(center && { lnglat: center }),
+      properties: Object.fromEntries(
         Object.entries(f.properties ?? {}).map(([k, v]) => [k, clip(v)])
       ),
       ...(f._mbx && { _mbx: f._mbx })
@@ -137,17 +145,19 @@ export function summarize(page: QueryDatasourceOutput): Summary {
 export function summaryText(summary: Summary): string {
   const { _mbx, returned = 0, sample = [] } = summary;
   const lines: string[] = [
-    returned === 0
+    returned === 0 && _mbx.complete
       ? 'No features matched.'
-      : `${returned} features returned (datasource version ${_mbx.version}).`
+      : `${returned} ${returned === 1 ? 'feature' : 'features'} returned (datasource version ${_mbx.version}).`
   ];
   if (_mbx.continue) {
     lines.push(
       `More features may match: repeat the query unchanged with continue "${_mbx.continue}" for the next page.`
     );
   } else if (_mbx.distance_cutoff !== undefined) {
+    const unit = (sample[0]?._mbx as { distance_unit?: string } | undefined)
+      ?.distance_unit;
     lines.push(
-      `Matches are complete only up to a distance of ${_mbx.distance_cutoff}; features farther away may match too.`
+      `Matches are complete only up to a distance of ${_mbx.distance_cutoff}${unit ? ` ${unit}` : ''}; features farther away may match too.`
     );
   } else if (returned > 0) {
     lines.push(
@@ -173,16 +183,25 @@ export function summaryText(summary: Summary): string {
     );
   }
   if (sample.length) {
+    const located = sample.some((row) => 'lnglat' in row);
     lines.push(
       '',
-      `Sample (${sample.length} of ${returned}), each with lnglat, a representative [longitude, latitude]:`,
+      `Sample (${sample.length} of ${returned})` +
+        (located
+          ? ', each with lnglat, an approximate [longitude, latitude] (its bounding-box center):'
+          : ':'),
       ...sample.map((row) => JSON.stringify(row))
+    );
+  } else if (returned > 0) {
+    lines.push(
+      '',
+      'Sample left out: each feature is too long to show; narrow it with result.select.'
     );
   }
   if (returned > 0) {
     lines.push(
       '',
-      'This is a summary. To get the features themselves as GeoJSON, with exact geometries and full ' +
+      'This is a summary. To get all returned features as GeoJSON, with exact geometries and full ' +
         'property values, repeat the query with raw: true.'
     );
   }

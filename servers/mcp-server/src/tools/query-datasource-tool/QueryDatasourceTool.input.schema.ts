@@ -82,8 +82,8 @@ export const QueryDatasourceInputSchema = z.object({
         .enum(['full', 'bbox_center', 'none'])
         .optional()
         .describe(
-          'full (default) returns stored geometries, bbox_center a point per feature, none no geometry. ' +
-            'Use none when you only need properties: geometries can be large.'
+          'With raw: full (default) returns stored geometries, bbox_center a point per feature, none no ' +
+            'geometry. Without raw, only none changes anything: the summary uses bounding-box centers.'
         ),
       limit: z
         .number()

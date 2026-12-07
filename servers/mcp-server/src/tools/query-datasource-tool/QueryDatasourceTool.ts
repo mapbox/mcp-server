@@ -60,10 +60,11 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
     'Call get_datasource_tool first for exact property names and values.\n\n' +
     'Returns a summary by default: how many features this page returned, stats over them (min, max and ' +
     'mean of numbers; the most common values of other properties), and a sample of up to 50 with a ' +
-    'representative [longitude, latitude] each. That answers most questions: counts, what is typical, ' +
+    'approximate [longitude, latitude] each (its bounding-box center). That answers most questions: counts, what is typical, ' +
     'which places. Pass raw: true only when you need the GeoJSON itself, such as exact geometries or ' +
     "every feature's properties for another tool. Raw results are capped at 100 KB, so narrow them " +
-    'with result.geometry, result.select and result.limit.\n\n' +
+    'with result.geometry, result.select and result.limit. result.geometry applies only with raw: a ' +
+    'summary always uses bounding-box centers, unless it is "none".\n\n' +
     '- To query the whole datasource, use bbox [-180, -90, 180, 90], not the bbox from ' +
     'get_datasource_tool: features on its edge can be missed.\n' +
     '- Matches come in no meaningful order: the first N are not the top N. For the highest or lowest ' +
@@ -109,7 +110,13 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
       datasource: { id: input.datasource, version: input.version },
       spatial: input.spatial,
       filter: input.filter,
-      result: input.result
+      // A summary needs only each feature's center, which the API computes far cheaper than full geometry.
+      result: input.raw
+        ? input.result
+        : {
+            ...input.result,
+            geometry: input.result?.geometry === 'none' ? 'none' : 'bbox_center'
+          }
     };
     const response = await this.httpRequest(url.toString(), {
       method: 'POST',
