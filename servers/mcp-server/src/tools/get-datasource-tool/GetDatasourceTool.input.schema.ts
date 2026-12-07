@@ -10,6 +10,7 @@ export const GetDatasourceInputSchema = z.object({
     .describe('The datasource ID, from list_datasources_tool or the user.'),
   version: z
     .string()
+    .regex(/^[0-9]{1,19}$/)
     .optional()
     .describe('A numeric version ID. Defaults to the current version.')
 });

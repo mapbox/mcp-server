@@ -11,6 +11,7 @@ import {
   assertHeadersSent
 } from '../../utils/httpPipelineUtils.js';
 import { GetDatasourceTool } from '../../../src/tools/get-datasource-tool/GetDatasourceTool.js';
+import { GetDatasourceInputSchema } from '../../../src/tools/get-datasource-tool/GetDatasourceTool.input.schema.js';
 import type { GetDatasourceOutput } from '../../../src/tools/get-datasource-tool/GetDatasourceTool.output.schema.js';
 import { structuredOf, textOf } from '../../utils/resultTestUtils.js';
 
@@ -31,7 +32,10 @@ const VERSION = {
     {
       name: 'difficulty',
       type: 'string',
+      filterable: true,
       null_count: 0,
+      min: null,
+      max: null,
       values: Array.from({ length: 12 }, (_, i) => ({
         value: `level${i}`,
         count: 12 - i
@@ -39,15 +43,34 @@ const VERSION = {
       values_truncated: false,
       typical_length: 6
     },
-    { name: 'length_km', type: 'double', null_count: 1, min: 0.5, max: 12 },
+    {
+      name: 'length_km',
+      type: 'double',
+      filterable: true,
+      null_count: 1,
+      min: 0.5,
+      max: 12
+    },
     {
       name: 'trail_id',
       type: 'string',
+      filterable: true,
       null_count: 0,
       values: [
         { value: 't1', count: 1 },
         { value: 't2', count: 1 }
       ]
+    },
+    {
+      name: 'tags',
+      type: 'list<string>',
+      filterable: false,
+      null_count: null,
+      min: null,
+      max: null,
+      values: null,
+      values_truncated: null,
+      typical_length: null
     }
   ]
 };
@@ -126,7 +149,8 @@ describe('GetDatasourceTool', () => {
     expect(output.fields.map((f) => f.name)).toEqual([
       'difficulty',
       'length_km',
-      'trail_id'
+      'trail_id',
+      'tags'
     ]);
     expect(output.fields[0].values).toHaveLength(10);
     expect(output.fields[2].values).toBeUndefined();
@@ -136,6 +160,48 @@ describe('GetDatasourceTool', () => {
       '- length_km: double, 1 without a value, 0.5 to 12'
     );
     expect(textOf(result)).toContain('most common: "level0" (12)');
+    expect(textOf(result)).toContain('"level9" (3), and others');
+  });
+
+  it('leaves out ranges and counts the API sends as null', async () => {
+    const { httpRequest } = setup();
+    const result = await new GetDatasourceTool({ httpRequest }).run(
+      { datasource: 'trails' },
+      withToken
+    );
+
+    const output = structuredOf<GetDatasourceOutput>(result);
+    expect(output.fields[0].min).toBeUndefined();
+    expect(output.fields[3]).toMatchObject({ null_count: 0 });
+    expect(textOf(result)).not.toContain('null to null');
+    expect(textOf(result)).toContain('- difficulty: string; most common');
+    expect(textOf(result)).toContain('- tags: list<string>, not filterable');
+  });
+
+  it('describes a version whose counts are unknown', async () => {
+    const { httpRequest, mockHttpRequest } = setup();
+    mockHttpRequest.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ...VERSION, feature_count: null, bbox: null })
+    }));
+    const result = await new GetDatasourceTool({ httpRequest }).run(
+      { datasource: 'trails', version: '42' },
+      withToken
+    );
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toContain('Unknown number of features');
+  });
+
+  it('takes only numeric version IDs', () => {
+    expect(
+      GetDatasourceInputSchema.safeParse({ datasource: 't', version: 'main' })
+        .success
+    ).toBe(false);
+    expect(
+      GetDatasourceInputSchema.safeParse({ datasource: 't', version: '42' })
+        .success
+    ).toBe(true);
   });
 
   it('names the scope a refused token lacks', async () => {

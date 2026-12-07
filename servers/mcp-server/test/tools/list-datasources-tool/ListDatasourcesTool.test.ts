@@ -48,10 +48,16 @@ function setup() {
       return respond({
         id: 'trails',
         display_name: 'Colorado trails',
-        initial_version: '1'
+        initial_version: null,
+        branches: [{ name: 'main', version: '42' }]
       });
     }
-    return respond({ id: 'draft', display_name: null, initial_version: null });
+    return respond({
+      id: 'draft',
+      display_name: null,
+      initial_version: null,
+      branches: []
+    });
   });
   return { httpRequest, mockHttpRequest };
 }
@@ -94,6 +100,47 @@ describe('ListDatasourcesTool', () => {
     });
     expect(textOf(result)).toContain('- trails "Colorado trails"');
     expect(textOf(result)).not.toContain(token);
+  });
+
+  it('fails the page when a datasource cannot be read', async () => {
+    const { httpRequest, mockHttpRequest } = setup();
+    const ok = mockHttpRequest.getMockImplementation()!;
+    mockHttpRequest.mockImplementation(async (url: string) =>
+      new URL(url).pathname.endsWith('/draft')
+        ? respond({ message: 'Too Many Requests' }, { status: 429 })
+        : ok(url)
+    );
+    const result = await new ListDatasourcesTool({ httpRequest }).run(
+      {},
+      withToken
+    );
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('draft');
+  });
+
+  it('reads at most 5 datasources at a time', async () => {
+    const { httpRequest, mockHttpRequest } = setupHttpRequest();
+    let open = 0;
+    let most = 0;
+    mockHttpRequest.mockImplementation(async (url: string) => {
+      if (new URL(url).pathname === '/db/v1/datasources/test-user') {
+        return respond({
+          datasources: Array.from({ length: 20 }, (_, i) => ({ id: `d${i}` }))
+        });
+      }
+      most = Math.max(most, ++open);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      open--;
+      return respond({ display_name: null, branches: [] });
+    });
+    const result = await new ListDatasourcesTool({ httpRequest }).run(
+      {},
+      withToken
+    );
+    expect(
+      structuredOf<ListDatasourcesOutput>(result).datasources
+    ).toHaveLength(20);
+    expect(most).toBe(5);
   });
 
   it('names the scope a refused token lacks', async () => {

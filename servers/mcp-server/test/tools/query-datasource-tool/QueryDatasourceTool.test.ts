@@ -5,12 +5,13 @@ process.env.MAPBOX_ACCESS_TOKEN =
   'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.signature';
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import z from 'zod';
 import {
   setupHttpRequest,
   assertHeadersSent
 } from '../../utils/httpPipelineUtils.js';
 import {
-  MAX_RESPONSE_CHARS,
+  MAX_RESPONSE_BYTES,
   QueryDatasourceTool
 } from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.js';
 import { QueryDatasourceInputSchema } from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.input.schema.js';
@@ -36,11 +37,12 @@ const QUERY = {
   result: { select: ['name'], geometry: 'none' }
 };
 
-function setup(body: unknown = PAGE, overrides: Partial<Response> = {}) {
-  return setupHttpRequest({
-    text: async () => JSON.stringify(body),
-    ...overrides
-  });
+function setup(body: unknown = PAGE, init: ResponseInit = {}) {
+  const { httpRequest, mockHttpRequest } = setupHttpRequest();
+  mockHttpRequest.mockImplementation(
+    async () => new Response(JSON.stringify(body), init)
+  );
+  return { httpRequest, mockHttpRequest };
 }
 
 describe('QueryDatasourceTool', () => {
@@ -90,7 +92,7 @@ describe('QueryDatasourceTool', () => {
         }
       ]
     };
-    const { httpRequest } = setup(problem, { ok: false, status: 400 });
+    const { httpRequest } = setup(problem, { status: 400 });
     const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('"valid":["difficulty","name"]');
@@ -102,7 +104,7 @@ describe('QueryDatasourceTool', () => {
       features: [
         {
           ...PAGE.features[0],
-          properties: { blob: 'x'.repeat(MAX_RESPONSE_CHARS) }
+          properties: { blob: 'x'.repeat(MAX_RESPONSE_BYTES) }
         }
       ]
     };
@@ -110,6 +112,36 @@ describe('QueryDatasourceTool', () => {
     const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('result.geometry "none"');
+  });
+
+  it('refuses a response declared too large without reading it', async () => {
+    const { httpRequest, mockHttpRequest } = setupHttpRequest();
+    const cancel = vi.fn();
+    mockHttpRequest.mockResolvedValue(
+      new Response(new ReadableStream({ cancel }), {
+        headers: { 'content-length': String(MAX_RESPONSE_BYTES + 1) }
+      })
+    );
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('result.geometry "none"');
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('takes only numeric version IDs', () => {
+    expect(
+      QueryDatasourceInputSchema.safeParse({ ...QUERY, version: 'main' })
+        .success
+    ).toBe(false);
+    expect(
+      QueryDatasourceInputSchema.safeParse({ ...QUERY, version: '42' }).success
+    ).toBe(true);
+  });
+
+  it('states the API distance limits', () => {
+    const text = JSON.stringify(z.toJSONSchema(QueryDatasourceInputSchema));
+    expect(text).toContain('250 km');
+    expect(text).toContain('500 km');
   });
 
   it('takes exactly one spatial operator', () => {

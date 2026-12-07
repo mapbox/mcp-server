@@ -21,9 +21,12 @@ import {
 } from './ListDatasourcesTool.output.schema.js';
 
 interface DatasourceDetail {
-  display_name?: string | null;
-  initial_version?: string | null;
+  display_name: string | null;
+  branches: { name: string }[];
 }
+
+// Each datasource's name takes its own request; a page can hold 100.
+const CONCURRENCY = 5;
 
 /**
  * The `start` cursor of a `Link: <...>; rel="next"` header. The link also
@@ -85,10 +88,36 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
       datasources: { id: string }[];
     };
 
-    // The list holds only IDs; names come from each datasource's detail.
-    const summaries = await Promise.all(
-      datasources.map(({ id }) => this.summary(id, accessToken))
-    );
+    const summaries: DatasourceSummary[] = [];
+    let failed: CallToolResult | undefined;
+    let next = 0;
+    const worker = async () => {
+      while (!failed && next < datasources.length) {
+        const i = next++;
+        const { id } = datasources[i];
+        const detail = await this.httpRequest(
+          datasourcesUrl(accessToken, `/${encodeURIComponent(id)}`)!.toString()
+        );
+        if (!detail.ok) {
+          failed = failure(
+            `Reading datasource ${id}`,
+            detail.status,
+            await this.getErrorMessage(detail),
+            'datasources:read'
+          );
+          return;
+        }
+        const { display_name, branches } =
+          (await detail.json()) as DatasourceDetail;
+        summaries[i] = {
+          id,
+          display_name,
+          empty: !branches.some((b) => b.name === 'main')
+        };
+      }
+    };
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    if (failed) return failed;
     const output: ListDatasourcesOutput = {
       datasources: summaries,
       next_start: nextStart(response.headers.get('link'))
@@ -113,22 +142,6 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
       content: [{ type: 'text', text }],
       structuredContent: output,
       isError: false
-    };
-  }
-
-  private async summary(
-    id: string,
-    accessToken: string
-  ): Promise<DatasourceSummary> {
-    const response = await this.httpRequest(
-      datasourcesUrl(accessToken, `/${encodeURIComponent(id)}`)!.toString()
-    );
-    if (!response.ok) return { id, display_name: null, empty: false };
-    const detail = (await response.json()) as DatasourceDetail;
-    return {
-      id,
-      display_name: detail.display_name ?? null,
-      empty: !detail.initial_version
     };
   }
 }

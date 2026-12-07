@@ -17,7 +17,32 @@ import {
 // Docs: https://docs.mapbox.com/api/maps/spatial-query/
 
 // A page of full geometries can run to megabytes, more than a model can use.
-export const MAX_RESPONSE_CHARS = 100_000;
+export const MAX_RESPONSE_BYTES = 100_000;
+
+/** The body as text, or undefined once it passes `maxBytes`, unread beyond that. */
+async function readCapped(
+  response: Response,
+  maxBytes: number
+): Promise<string | undefined> {
+  if (Number(response.headers.get('content-length')) > maxBytes) {
+    await response.body?.cancel();
+    return undefined;
+  }
+  const reader = response.body!.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > maxBytes) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
 
 export class QueryDatasourceTool extends MapboxApiBasedTool<
   typeof QueryDatasourceInputSchema,
@@ -71,15 +96,16 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
       body: JSON.stringify(body)
     });
 
-    const text = await response.text();
     if (!response.ok) {
       // The API's problem details say what to fix, so the model gets them whole.
-      return errorResult(`Query failed (HTTP ${response.status}): ${text}`);
-    }
-    if (text.length > MAX_RESPONSE_CHARS) {
-      const { features } = JSON.parse(text) as QueryDatasourceOutput;
       return errorResult(
-        `The ${features.length} matching features are too large to return (${Math.round(text.length / 1000)} KB). ` +
+        `Query failed (HTTP ${response.status}): ${await response.text()}`
+      );
+    }
+    const text = await readCapped(response, MAX_RESPONSE_BYTES);
+    if (text === undefined) {
+      return errorResult(
+        `The matching features are too large to return (over ${MAX_RESPONSE_BYTES / 1000} KB). ` +
           'Repeat the query with result.geometry "none" or "bbox_center", fewer properties in result.select, ' +
           'or a smaller result.limit.'
       );

@@ -33,12 +33,13 @@ const SpatialSchema = z
     within_distance: z
       .object({
         geometry,
-        distance: z.number().positive().describe('At most 50 km.'),
+        distance: z.number().positive().describe('At most 250 km.'),
         unit: z.enum(['m', 'km', 'ft', 'mi']).default('m')
       })
       .optional()
       .describe(
-        'Features within distance of the geometry, closest first, each with _mbx.distance. Does not page.'
+        'Features within distance of the geometry, closest first, each with _mbx.distance. The geometry ' +
+          'must lie within 500 km of its center. Does not page.'
       )
   })
   .refine((spatial) => Object.values(spatial).filter(Boolean).length === 1, {
@@ -53,8 +54,9 @@ export const QueryDatasourceInputSchema = z.object({
     .describe('The datasource ID, from list_datasources_tool or the user.'),
   version: z
     .string()
+    .regex(/^[0-9]{1,19}$/)
     .optional()
-    .describe('A version ID. Defaults to the current version.'),
+    .describe('A numeric version ID. Defaults to the current version.'),
   spatial: SpatialSchema,
   filter: z
     .array(z.unknown())

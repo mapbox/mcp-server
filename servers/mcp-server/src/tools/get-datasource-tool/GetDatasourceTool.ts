@@ -22,10 +22,21 @@ import {
 
 const MAX_VALUES = 10;
 
-type ApiField = Field & { values_truncated?: boolean };
+// The API sends null for every statistic that doesn't apply to a field.
+interface ApiField {
+  name: string;
+  type: string;
+  filterable: boolean;
+  null_count: number | null;
+  min: unknown;
+  max: unknown;
+  values: { value: unknown; count: number }[] | null;
+  values_truncated: boolean | null;
+}
 
 function describeField(field: Field): string {
   const parts = [field.type];
+  if (!field.filterable) parts.push('not filterable');
   if (field.null_count > 0) parts.push(`${field.null_count} without a value`);
   if (field.min !== undefined && field.max !== undefined) {
     parts.push(`${field.min} to ${field.max}`);
@@ -33,7 +44,12 @@ function describeField(field: Field): string {
   const common = field.values
     ?.map((v) => `${JSON.stringify(v.value)} (${v.count})`)
     .join(', ');
-  return `- ${field.name}: ${parts.join(', ')}${common ? `; most common: ${common}` : ''}`;
+  return (
+    `- ${field.name}: ${parts.join(', ')}` +
+    (common
+      ? `; most common: ${common}${field.values_truncated ? ', and others' : ''}`
+      : '')
+  );
 }
 
 export class GetDatasourceTool extends MapboxApiBasedTool<
@@ -104,30 +120,36 @@ export class GetDatasourceTool extends MapboxApiBasedTool<
         'datasources:read'
       );
     }
-    const detail = (await response.json()) as GetDatasourceOutput & {
-      fields?: ApiField[];
-    };
+    const detail = (await response.json()) as Omit<
+      GetDatasourceOutput,
+      'bbox' | 'fields'
+    > & { bbox: number[] | null; fields: ApiField[] | null };
 
     const output: GetDatasourceOutput = {
       id: detail.id,
       display_name: detail.display_name ?? null,
       version: detail.version,
-      feature_count: detail.feature_count,
-      bbox: detail.bbox,
+      feature_count: detail.feature_count ?? null,
+      bbox: detail.bbox ?? undefined,
       geometry_types: detail.geometry_types ?? {},
-      fields: (detail.fields ?? []).map(
-        ({ name, type, null_count, min, max, values }) => ({
-          name,
-          type,
-          null_count,
-          min,
-          max,
-          // Values that each occur once, like IDs, say nothing about what to filter on.
-          values: values?.some((v) => v.count > 1)
-            ? values.slice(0, MAX_VALUES)
+      fields: (detail.fields ?? []).map((field) => {
+        // Values that each occur once, like IDs, say nothing about what to filter on.
+        const values = field.values?.some((v) => v.count > 1)
+          ? field.values
+          : undefined;
+        return {
+          name: field.name,
+          type: field.type,
+          filterable: field.filterable,
+          null_count: field.null_count ?? 0,
+          min: field.min ?? undefined,
+          max: field.max ?? undefined,
+          values: values?.slice(0, MAX_VALUES),
+          values_truncated: values
+            ? values.length > MAX_VALUES || field.values_truncated === true
             : undefined
-        })
-      )
+        };
+      })
     };
 
     const geometry = Object.entries(output.geometry_types)
@@ -135,7 +157,7 @@ export class GetDatasourceTool extends MapboxApiBasedTool<
       .join(', ');
     const text = [
       `Datasource ${output.id}${output.display_name ? ` "${output.display_name}"` : ''}, version ${output.version}`,
-      `${output.feature_count} features (${geometry || 'no geometry'})` +
+      `${output.feature_count ?? 'Unknown number of'} features (${geometry || 'no geometry'})` +
         (output.bbox ? `, within [${output.bbox.join(', ')}]` : ''),
       output.fields.length > 0
         ? `Properties:\n${output.fields.map(describeField).join('\n')}`
