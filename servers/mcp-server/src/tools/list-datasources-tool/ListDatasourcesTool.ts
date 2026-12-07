@@ -133,7 +133,9 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
     const text = [
       listed.length > 0
         ? `Datasources (${listed.length}):\n${lines.join('\n')}`
-        : 'This account has no datasources.',
+        : output.next_start
+          ? 'No datasources on this page.'
+          : 'This account has no datasources.',
       output.next_start
         ? `More follow: call again with start "${output.next_start}".`
         : undefined

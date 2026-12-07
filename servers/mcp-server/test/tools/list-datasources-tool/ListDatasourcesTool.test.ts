@@ -142,6 +142,22 @@ describe('ListDatasourcesTool', () => {
     );
   });
 
+  it('says when a page lists nothing but more follow', async () => {
+    const { httpRequest, mockHttpRequest } = setup();
+    const ok = mockHttpRequest.getMockImplementation()!;
+    mockHttpRequest.mockImplementation(async (url: string) =>
+      new URL(url).pathname === '/db/v1/datasources/test-user'
+        ? ok(url)
+        : respond({ message: 'Not Found' }, { status: 404 })
+    );
+    const result = await new ListDatasourcesTool({ httpRequest }).run(
+      {},
+      withToken
+    );
+    expect(textOf(result)).toContain('No datasources on this page.');
+    expect(textOf(result)).not.toContain('This account has no datasources');
+  });
+
   it('reads at most 5 datasources at a time', async () => {
     const { httpRequest, mockHttpRequest } = setupHttpRequest();
     let open = 0;
