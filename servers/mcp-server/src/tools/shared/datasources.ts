@@ -35,16 +35,24 @@ export function errorResult(text: string): CallToolResult {
 export const NO_ACCOUNT =
   "Couldn't read the account name from the access token.";
 
+/** For a rate-limited response, when the limit's window ends. */
+export function retryHint(response: Response): string {
+  const reset = Number(response.headers.get('x-rate-limit-reset'));
+  if (response.status !== 429 || !reset) return '';
+  const seconds = Math.max(1, Math.ceil(reset - Date.now() / 1000));
+  return ` Rate limited: try again in ${seconds} s.`;
+}
+
 /** A failed call, with the scope to check when the token was refused. */
 export function failure(
   action: string,
-  status: number,
+  response: Response,
   message: string,
   scope: string
 ): CallToolResult {
   const hint =
-    status === 401 || status === 403
+    response.status === 401 || response.status === 403
       ? ` This needs an access token with the ${scope} scope.`
-      : '';
+      : retryHint(response);
   return errorResult(`${action} failed: ${message.replace(/\.$/, '')}.${hint}`);
 }

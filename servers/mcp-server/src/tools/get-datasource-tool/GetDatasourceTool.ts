@@ -93,7 +93,7 @@ export class GetDatasourceTool extends MapboxApiBasedTool<
       if (!response.ok) {
         return failure(
           action,
-          response.status,
+          response,
           await this.getErrorMessage(response),
           'datasources:read'
         );
@@ -116,7 +116,7 @@ export class GetDatasourceTool extends MapboxApiBasedTool<
     if (!response.ok) {
       return failure(
         action,
-        response.status,
+        response,
         await this.getErrorMessage(response),
         'datasources:read'
       );

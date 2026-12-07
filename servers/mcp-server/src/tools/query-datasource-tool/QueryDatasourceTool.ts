@@ -4,7 +4,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
-import { errorResult } from '../shared/datasources.js';
+import { errorResult, retryHint } from '../shared/datasources.js';
 import {
   QueryDatasourceInputSchema,
   type QueryDatasourceInput
@@ -101,7 +101,9 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
       // The API's problem details say what to fix, so the model gets them whole.
       // A proxy's error page can be large; problem details never are.
       const text = (await response.text()).slice(0, MAX_ERROR_CHARS);
-      return errorResult(`Query failed (HTTP ${response.status}): ${text}`);
+      return errorResult(
+        `Query failed (HTTP ${response.status}): ${text}${retryHint(response)}`
+      );
     }
     const text = await readCapped(response, MAX_RESPONSE_BYTES);
     if (text === undefined) {

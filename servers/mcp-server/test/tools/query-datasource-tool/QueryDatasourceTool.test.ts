@@ -172,6 +172,17 @@ describe('QueryDatasourceTool', () => {
     ).toEqual(feature._mbx);
   });
 
+  it('says when a rate-limited query can be retried', async () => {
+    const reset = Math.ceil(Date.now() / 1000) + 30;
+    const { httpRequest } = setup(
+      { title: 'Too Many Requests', status: 429 },
+      { status: 429, headers: { 'x-rate-limit-reset': String(reset) } }
+    );
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/Rate limited: try again in (29|30|31) s\./);
+  });
+
   it('cuts a long error body short', async () => {
     const { httpRequest, mockHttpRequest } = setupHttpRequest();
     mockHttpRequest.mockResolvedValue(

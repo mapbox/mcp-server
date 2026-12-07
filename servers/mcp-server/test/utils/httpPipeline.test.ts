@@ -12,7 +12,11 @@ import type { Mock } from 'vitest';
 import * as traceApi from '@opentelemetry/api';
 
 function createMockFetch(
-  responses: Array<{ status: number; ok?: boolean }>
+  responses: Array<{
+    status: number;
+    ok?: boolean;
+    headers?: Record<string, string>;
+  }>
 ): typeof fetch {
   let call = 0;
   return vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => {
@@ -22,6 +26,7 @@ function createMockFetch(
       ok: res.ok ?? res.status < 400,
       status: res.status,
       statusText: `Status ${res.status}`,
+      headers: new Headers(res.headers),
       json: async () => ({ status: res.status })
     } as Response;
   }) as typeof fetch;
@@ -63,6 +68,21 @@ describe('HttpPipeline', () => {
       expect(mockFetch).toHaveBeenCalledTimes(3);
       expect(response.status).toBe(200);
       expect(response.ok).toBe(true);
+    });
+
+    it('does not retry a 429 whose rate-limit window resets after the longest wait', async () => {
+      const reset = String(Math.ceil(Date.now() / 1000) + 30);
+      const mockFetch = createMockFetch([
+        { status: 429, headers: { 'x-rate-limit-reset': reset } },
+        { status: 200, ok: true }
+      ]);
+      const pipeline = new HttpPipeline(mockFetch);
+      pipeline.usePolicy(new RetryPolicy(3, 1, 10));
+
+      const response = await pipeline.execute('http://test', {});
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(response.status).toBe(429);
     });
 
     it('does not retry on 400 errors', async () => {

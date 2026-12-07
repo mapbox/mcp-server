@@ -243,6 +243,24 @@ describe('GetDatasourceTool', () => {
     ).toBe(true);
   });
 
+  it('says when a rate-limited request can be retried', async () => {
+    const { httpRequest, mockHttpRequest } = setupHttpRequest();
+    mockHttpRequest.mockResolvedValue(
+      new Response(JSON.stringify({ message: 'Too Many Requests' }), {
+        status: 429,
+        headers: {
+          'x-rate-limit-reset': String(Math.ceil(Date.now() / 1000) + 30)
+        }
+      })
+    );
+    const result = await new GetDatasourceTool({ httpRequest }).run(
+      { datasource: 'trails' },
+      withToken
+    );
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/Rate limited: try again in (29|30|31) s\./);
+  });
+
   it('names the scope a refused token lacks', async () => {
     const { httpRequest } = setupHttpRequest({
       json: async () => ({
