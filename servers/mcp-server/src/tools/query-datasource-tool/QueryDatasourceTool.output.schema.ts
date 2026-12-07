@@ -10,7 +10,15 @@ export const QueryDatasourceOutputSchema = z.object({
       type: z.literal('Feature'),
       id: z.string(),
       geometry: z.unknown(),
-      properties: z.record(z.string(), z.unknown())
+      properties: z.record(z.string(), z.unknown()),
+      _mbx: z
+        .object({
+          distance: z.number(),
+          distance_unit: z.enum(['m', 'km', 'ft', 'mi'])
+        })
+        .passthrough()
+        .optional()
+        .describe('In a within_distance result, how far the feature is')
     })
   ),
   _mbx: z

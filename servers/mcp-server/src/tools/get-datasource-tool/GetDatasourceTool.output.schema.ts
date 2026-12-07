@@ -11,7 +11,10 @@ export const FieldSchema = z.object({
     .describe(
       'Whether a query filter can use it: false for lists and untyped properties'
     ),
-  null_count: z.number().describe('Features without a value'),
+  null_count: z
+    .number()
+    .optional()
+    .describe('Features without a value, when known'),
   min: z.unknown().optional().describe('Smallest value, for numbers'),
   max: z.unknown().optional().describe('Largest value, for numbers'),
   values: z
@@ -35,7 +38,8 @@ export const GetDatasourceOutputSchema = z.object({
     .describe('[west, south, east, north] of all features'),
   geometry_types: z
     .record(z.string(), z.number())
-    .describe('Feature count per geometry type'),
+    .optional()
+    .describe('Feature count per geometry type, when known'),
   fields: z.array(FieldSchema)
 });
 

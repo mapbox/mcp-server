@@ -15,6 +15,7 @@ import {
   QueryDatasourceTool
 } from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.js';
 import { QueryDatasourceInputSchema } from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.input.schema.js';
+import { QueryDatasourceOutputSchema } from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.output.schema.js';
 import { structuredOf, textOf } from '../../utils/resultTestUtils.js';
 
 const PAGE = {
@@ -142,6 +143,51 @@ describe('QueryDatasourceTool', () => {
     const text = JSON.stringify(z.toJSONSchema(QueryDatasourceInputSchema));
     expect(text).toContain('250 km');
     expect(text).toContain('500 km');
+  });
+
+  it('publishes an output schema that allows within_distance results', () => {
+    const feature = {
+      type: 'Feature',
+      id: 'a',
+      geometry: null,
+      properties: {},
+      _mbx: { distance: 0.4, distance_unit: 'km' }
+    };
+    const items = (
+      z.toJSONSchema(QueryDatasourceOutputSchema, { io: 'output' }) as {
+        properties: {
+          features: { items: { properties: Record<string, unknown> } };
+        };
+      }
+    ).properties.features.items;
+    expect(Object.keys(items.properties)).toEqual(
+      expect.arrayContaining(Object.keys(feature))
+    );
+    expect(
+      QueryDatasourceOutputSchema.parse({
+        type: 'FeatureCollection',
+        features: [feature],
+        _mbx: { complete: true, version: '42', distance_cutoff: 0.4 }
+      }).features[0]._mbx
+    ).toEqual(feature._mbx);
+  });
+
+  it('cuts a long error body short', async () => {
+    const { httpRequest, mockHttpRequest } = setupHttpRequest();
+    mockHttpRequest.mockResolvedValue(
+      new Response('<html>' + 'x'.repeat(100_000), { status: 502 })
+    );
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(result.isError).toBe(true);
+    expect(textOf(result).length).toBeLessThan(20_000);
+  });
+
+  it('takes only datasource IDs the API accepts', () => {
+    for (const datasource of ['.', '..', 'owner.trails', 'a/b']) {
+      expect(
+        QueryDatasourceInputSchema.safeParse({ ...QUERY, datasource }).success
+      ).toBe(false);
+    }
   });
 
   it('takes exactly one spatial operator', () => {

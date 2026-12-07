@@ -62,10 +62,20 @@ const VERSION = {
       ]
     },
     {
+      name: 'state',
+      type: 'string',
+      filterable: true,
+      null_count: 0,
+      values: [
+        { value: 'CO', count: 1 },
+        { value: 'UT', count: 1 }
+      ],
+      values_truncated: false
+    },
+    {
       name: 'tags',
       type: 'list<string>',
       filterable: false,
-      null_count: null,
       min: null,
       max: null,
       values: null,
@@ -150,6 +160,7 @@ describe('GetDatasourceTool', () => {
       'difficulty',
       'length_km',
       'trail_id',
+      'state',
       'tags'
     ]);
     expect(output.fields[0].values).toHaveLength(10);
@@ -172,10 +183,22 @@ describe('GetDatasourceTool', () => {
 
     const output = structuredOf<GetDatasourceOutput>(result);
     expect(output.fields[0].min).toBeUndefined();
-    expect(output.fields[3]).toMatchObject({ null_count: 0 });
+    expect(output.fields[4].null_count).toBeUndefined();
     expect(textOf(result)).not.toContain('null to null');
     expect(textOf(result)).toContain('- difficulty: string; most common');
     expect(textOf(result)).toContain('- tags: list<string>, not filterable');
+  });
+
+  it('keeps a complete list of values even when each occurs once', async () => {
+    const { httpRequest } = setup();
+    const result = await new GetDatasourceTool({ httpRequest }).run(
+      { datasource: 'trails' },
+      withToken
+    );
+    expect(textOf(result)).toContain(
+      '- state: string; most common: "CO" (1), "UT" (1)'
+    );
+    expect(textOf(result)).not.toContain('"t1"');
   });
 
   it('describes a version whose counts are unknown', async () => {
@@ -183,14 +206,30 @@ describe('GetDatasourceTool', () => {
     mockHttpRequest.mockImplementation(async () => ({
       ok: true,
       status: 200,
-      json: async () => ({ ...VERSION, feature_count: null, bbox: null })
+      json: async () => ({
+        ...VERSION,
+        feature_count: null,
+        bbox: null,
+        geometry_types: null
+      })
     }));
     const result = await new GetDatasourceTool({ httpRequest }).run(
       { datasource: 'trails', version: '42' },
       withToken
     );
     expect(result.isError).toBe(false);
-    expect(textOf(result)).toContain('Unknown number of features');
+    expect(textOf(result)).toContain(
+      'Unknown number of features (geometry types unknown)'
+    );
+  });
+
+  it('takes only datasource IDs the API accepts', () => {
+    expect(
+      GetDatasourceInputSchema.safeParse({ datasource: '..' }).success
+    ).toBe(false);
+    expect(
+      GetDatasourceInputSchema.safeParse({ datasource: 'my-trails_2' }).success
+    ).toBe(true);
   });
 
   it('takes only numeric version IDs', () => {

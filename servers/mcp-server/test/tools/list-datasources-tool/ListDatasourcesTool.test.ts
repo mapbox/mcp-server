@@ -118,6 +118,30 @@ describe('ListDatasourcesTool', () => {
     expect(textOf(result)).toContain('draft');
   });
 
+  it('skips a datasource deleted while listing', async () => {
+    const { httpRequest, mockHttpRequest } = setup();
+    const ok = mockHttpRequest.getMockImplementation()!;
+    mockHttpRequest.mockImplementation(async (url: string) =>
+      new URL(url).pathname.endsWith('/draft')
+        ? respond({ message: 'Not Found' }, { status: 404 })
+        : ok(url)
+    );
+    const result = await new ListDatasourcesTool({ httpRequest }).run(
+      {},
+      withToken
+    );
+    expect(result.isError).toBe(false);
+    expect(structuredOf<ListDatasourcesOutput>(result)).toEqual({
+      datasources: [
+        { id: 'trails', display_name: 'Colorado trails', empty: false }
+      ],
+      next_start: 'abc123'
+    });
+    expect(textOf(result)).toContain(
+      'Datasources (1):\n- trails "Colorado trails"\n\n'
+    );
+  });
+
   it('reads at most 5 datasources at a time', async () => {
     const { httpRequest, mockHttpRequest } = setupHttpRequest();
     let open = 0;

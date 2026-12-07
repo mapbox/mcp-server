@@ -98,6 +98,8 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
         const detail = await this.httpRequest(
           datasourcesUrl(accessToken, `/${encodeURIComponent(id)}`)!.toString()
         );
+        // Deleted since the list was read.
+        if (detail.status === 404) continue;
         if (!detail.ok) {
           failed = failure(
             `Reading datasource ${id}`,
@@ -119,17 +121,18 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
     if (failed) return failed;
     const output: ListDatasourcesOutput = {
-      datasources: summaries,
+      datasources: summaries.filter(Boolean),
       next_start: nextStart(response.headers.get('link'))
     };
 
-    const lines = summaries.map(
+    const listed = output.datasources;
+    const lines = listed.map(
       (d) =>
         `- ${d.id}${d.display_name ? ` "${d.display_name}"` : ''}${d.empty ? ' (empty)' : ''}`
     );
     const text = [
-      summaries.length > 0
-        ? `Datasources (${summaries.length}):\n${lines.join('\n')}`
+      listed.length > 0
+        ? `Datasources (${listed.length}):\n${lines.join('\n')}`
         : 'This account has no datasources.',
       output.next_start
         ? `More follow: call again with start "${output.next_start}".`

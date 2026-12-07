@@ -18,6 +18,7 @@ import {
 
 // A page of full geometries can run to megabytes, more than a model can use.
 export const MAX_RESPONSE_BYTES = 100_000;
+const MAX_ERROR_CHARS = 16_000;
 
 /** The body as text, or undefined once it passes `maxBytes`, unread beyond that. */
 async function readCapped(
@@ -98,9 +99,9 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
 
     if (!response.ok) {
       // The API's problem details say what to fix, so the model gets them whole.
-      return errorResult(
-        `Query failed (HTTP ${response.status}): ${await response.text()}`
-      );
+      // A proxy's error page can be large; problem details never are.
+      const text = (await response.text()).slice(0, MAX_ERROR_CHARS);
+      return errorResult(`Query failed (HTTP ${response.status}): ${text}`);
     }
     const text = await readCapped(response, MAX_RESPONSE_BYTES);
     if (text === undefined) {

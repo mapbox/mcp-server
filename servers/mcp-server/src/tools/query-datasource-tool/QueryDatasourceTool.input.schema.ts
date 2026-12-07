@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 import z from 'zod';
+import { DATASOURCE_ID } from '../shared/datasources.js';
 
 const geometry = z
   .record(z.string(), z.unknown())
@@ -53,7 +54,7 @@ const SpatialSchema = z
 export const QueryDatasourceInputSchema = z.object({
   datasource: z
     .string()
-    .min(1)
+    .regex(DATASOURCE_ID, 'Use letters, digits, hyphens and underscores only.')
     .describe('The datasource ID, from list_datasources_tool or the user.'),
   version: z
     .string()
