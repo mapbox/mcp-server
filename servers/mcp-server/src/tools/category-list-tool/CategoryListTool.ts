@@ -114,7 +114,7 @@ export class CategoryListTool extends MapboxApiBasedTool<
     }
 
     return {
-      content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      content: [{ type: 'text', text: JSON.stringify(result) }],
       structuredContent: result,
       isError: false
     };

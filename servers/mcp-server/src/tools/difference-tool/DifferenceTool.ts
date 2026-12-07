@@ -64,7 +64,7 @@ export class DifferenceTool extends BaseTool<
           const validated = this.validateOutput(output) as DifferenceOutput;
 
           const text = validated.has_difference
-            ? `Difference computed (area in polygon1 not covered by polygon2).\nGeometry:\n${JSON.stringify(validated.geometry, null, 2)}`
+            ? `Difference computed (area in polygon1 not covered by polygon2).\nGeometry:\n${JSON.stringify(validated.geometry)}`
             : 'No difference: polygon2 fully covers polygon1.';
 
           // Difference is a pure function of its inputs — the ref carries

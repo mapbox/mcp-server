@@ -57,7 +57,7 @@ export class ConvexTool extends BaseTool<
           const validated = this.validateOutput(output) as ConvexOutput;
 
           const text = validated.geometry
-            ? `Convex hull computed from ${validated.num_points} points.\nGeometry:\n${JSON.stringify(validated.geometry, null, 2)}`
+            ? `Convex hull computed from ${validated.num_points} points.\nGeometry:\n${JSON.stringify(validated.geometry)}`
             : `Could not compute convex hull from ${validated.num_points} points (points may be collinear).`;
 
           toolContext.span.setStatus({ code: SpanStatusCode.OK });
