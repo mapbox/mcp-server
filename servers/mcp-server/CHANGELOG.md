@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Features
+
+- **Routes show live traffic (#357).** `driving-traffic` routes on the map are colored by live congestion: moderate, heavy and severe stretches in the Traffic overlay's orange, red and dark red, the rest in the usual route blue. The map app already asked the Directions API for congestion and then drew one blue line. The legend lists only the levels the route has, and a route that's light all the way, or uses another profile, stays one blue line.
+
 ## 0.19.0 - 2026-12-03
 
 ### Features
