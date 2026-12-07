@@ -11,11 +11,15 @@ import {
   assertHeadersSent
 } from '../../utils/httpPipelineUtils.js';
 import {
-  MAX_RESPONSE_BYTES,
+  MAX_RAW_BYTES,
+  MAX_SUMMARY_BYTES,
   QueryDatasourceTool
 } from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.js';
 import { QueryDatasourceInputSchema } from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.input.schema.js';
-import { QueryDatasourceOutputSchema } from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.output.schema.js';
+import {
+  QueryDatasourceOutputSchema,
+  type QueryDatasourceOutput
+} from '../../../src/tools/query-datasource-tool/QueryDatasourceTool.output.schema.js';
 import { structuredOf, textOf } from '../../utils/resultTestUtils.js';
 
 const PAGE = {
@@ -74,11 +78,103 @@ describe('QueryDatasourceTool', () => {
     });
   });
 
-  it('returns the feature collection', async () => {
-    const { httpRequest } = setup();
-    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+  it('returns the feature collection with raw', async () => {
+    const { httpRequest, mockHttpRequest } = setup();
+    const result = await new QueryDatasourceTool({ httpRequest }).run({
+      ...QUERY,
+      raw: true
+    });
     expect(result.isError).toBe(false);
     expect(structuredOf(result)).toEqual(PAGE);
+    expect(
+      JSON.parse(mockHttpRequest.mock.calls[0][1].body)
+    ).not.toHaveProperty('raw');
+  });
+
+  it('summarizes the matches by default', async () => {
+    const features = Array.from({ length: 60 }, (_, i) => ({
+      type: 'Feature',
+      id: `t${i}`,
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-105.123456789, 40.0],
+          [-105.0, 40.2]
+        ]
+      },
+      properties: {
+        name: `Trail ${i}`,
+        difficulty: i % 3 === 0 ? 'hard' : 'easy',
+        length_km: i,
+        notes: 'n'.repeat(500)
+      }
+    }));
+    const { httpRequest } = setup({
+      type: 'FeatureCollection',
+      features,
+      _mbx: { complete: false, continue: 'next-page', version: '42' }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    const text = textOf(result);
+
+    expect(result.isError).toBe(false);
+    expect(text).toContain('60 features returned');
+    expect(text).toContain('continue "next-page"');
+    expect(text).toContain('length_km: min 0, max 59, mean 29.5');
+    expect(text).toContain('difficulty: "easy" (40), "hard" (20)');
+    expect(text).not.toContain('name: "Trail');
+    expect(text).toContain('"lnglat":[-105.06173,40.1]');
+    expect(text).not.toContain('-105.123456789');
+    expect(text).not.toContain('n'.repeat(201));
+    expect(text).toContain('raw: true');
+
+    const output = structuredOf<QueryDatasourceOutput>(result);
+    expect(output.returned).toBe(60);
+    expect(output.sample).toHaveLength(50);
+    expect(output).not.toHaveProperty('features');
+    expect(output._mbx.continue).toBe('next-page');
+    expect(QueryDatasourceOutputSchema.safeParse(output).success).toBe(true);
+  });
+
+  it("keeps each within_distance match's distance in the sample", async () => {
+    const { httpRequest } = setup({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          id: 'a',
+          geometry: { type: 'Point', coordinates: [-105.27, 40.01] },
+          properties: {},
+          _mbx: { distance: 0.4, distance_unit: 'km' }
+        }
+      ],
+      _mbx: { complete: false, version: '42', distance_cutoff: 0.4 }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(textOf(result)).toContain('"distance":0.4');
+    expect(textOf(result)).toContain('complete only up to a distance of 0.4');
+  });
+
+  it('says when nothing matched', async () => {
+    const { httpRequest } = setup({
+      type: 'FeatureCollection',
+      features: [],
+      _mbx: { complete: true, version: '42' }
+    });
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(textOf(result)).toContain('No features matched.');
+  });
+
+  it('refuses a page too large to summarize', async () => {
+    const { httpRequest, mockHttpRequest } = setupHttpRequest();
+    mockHttpRequest.mockResolvedValue(
+      new Response(new ReadableStream({ cancel: vi.fn() }), {
+        headers: { 'content-length': String(MAX_SUMMARY_BYTES + 1) }
+      })
+    );
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('result.geometry "none"');
   });
 
   it('passes the problem details of a refused query through', async () => {
@@ -105,12 +201,15 @@ describe('QueryDatasourceTool', () => {
       features: [
         {
           ...PAGE.features[0],
-          properties: { blob: 'x'.repeat(MAX_RESPONSE_BYTES) }
+          properties: { blob: 'x'.repeat(MAX_RAW_BYTES) }
         }
       ]
     };
     const { httpRequest } = setup(big);
-    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    const result = await new QueryDatasourceTool({ httpRequest }).run({
+      ...QUERY,
+      raw: true
+    });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('result.geometry "none"');
   });
@@ -120,10 +219,13 @@ describe('QueryDatasourceTool', () => {
     const cancel = vi.fn();
     mockHttpRequest.mockResolvedValue(
       new Response(new ReadableStream({ cancel }), {
-        headers: { 'content-length': String(MAX_RESPONSE_BYTES + 1) }
+        headers: { 'content-length': String(MAX_RAW_BYTES + 1) }
       })
     );
-    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    const result = await new QueryDatasourceTool({ httpRequest }).run({
+      ...QUERY,
+      raw: true
+    });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('result.geometry "none"');
     expect(cancel).toHaveBeenCalled();
@@ -170,7 +272,7 @@ describe('QueryDatasourceTool', () => {
         type: 'FeatureCollection',
         features: [feature],
         _mbx: { complete: true, version: '42', distance_cutoff: 0.4 }
-      }).features[0]._mbx
+      }).features![0]._mbx
     ).toEqual(feature._mbx);
   });
 

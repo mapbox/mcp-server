@@ -95,6 +95,13 @@ export const QueryDatasourceInputSchema = z.object({
     })
     .optional()
     .describe('What to return.'),
+  raw: z
+    .boolean()
+    .optional()
+    .describe(
+      'true to return the matching features as GeoJSON instead of a summary. Only for exact ' +
+        "geometries or every feature's properties; capped at 100 KB."
+    ),
   continue: z
     .string()
     .optional()

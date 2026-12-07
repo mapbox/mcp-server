@@ -5,6 +5,7 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
 import { errorResult, retryHint } from '../shared/datasources.js';
+import { summarize, summaryText } from './summarize.js';
 import {
   QueryDatasourceInputSchema,
   type QueryDatasourceInput
@@ -17,7 +18,9 @@ import {
 // Docs: https://docs.mapbox.com/api/maps/spatial-query/
 
 // A page of full geometries can run to megabytes, more than a model can use.
-export const MAX_RESPONSE_BYTES = 100_000;
+export const MAX_RAW_BYTES = 100_000;
+// Bounds memory while a page is read and summarized.
+export const MAX_SUMMARY_BYTES = 5_000_000;
 const MAX_ERROR_CHARS = 16_000;
 
 /** The body as text, or undefined once it passes `maxBytes`, unread beyond that. */
@@ -53,11 +56,28 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
   description =
     "Queries one of the user's datasources with the Mapbox Spatial Query API: the features in an area " +
     '(bbox, intersects, covers, covered_by) or closest to a geometry (within_distance), optionally ' +
-    'filtered on their properties. Returns a GeoJSON FeatureCollection. Use it to answer questions ' +
-    "about the user's own uploaded data, such as which features are in a place, near a point, or " +
-    'have some property. Call get_datasource_tool first for exact property names. Results page: ' +
-    'while _mbx.continue is present, more features may match; repeat the query with it as continue. ' +
-    'Errors explain each problem, and list valid property names when one is unknown.';
+    "filtered on their properties. Use it to answer questions about the user's own uploaded data. " +
+    'Call get_datasource_tool first for exact property names and values.\n\n' +
+    'Returns a summary by default: how many features this page returned, stats over them (min, max and ' +
+    'mean of numbers; the most common values of other properties), and a sample of up to 50 with a ' +
+    'representative [longitude, latitude] each. That answers most questions: counts, what is typical, ' +
+    'which places. Pass raw: true only when you need the GeoJSON itself, such as exact geometries or ' +
+    "every feature's properties for another tool. Raw results are capped at 100 KB, so narrow them " +
+    'with result.geometry, result.select and result.limit.\n\n' +
+    '- To query the whole datasource, use bbox [-180, -90, 180, 90], not the bbox from ' +
+    'get_datasource_tool: features on its edge can be missed.\n' +
+    '- Matches come in no meaningful order: the first N are not the top N. For the highest or lowest ' +
+    'value, read min and max from get_datasource_tool and filter for it.\n' +
+    '- A page holds up to result.limit features (default 100, at most 1000). While the result says more ' +
+    'may match, repeat the query unchanged with continue; a count is only complete once no continue ' +
+    'is left. To count many matches, use result.geometry "none", result.select [] and result.limit ' +
+    "1000, and add up each page's count.\n" +
+    '- within_distance returns the nearest matches, closest first, and does not page. With ' +
+    'distance_cutoff, matches are complete only up to that distance.\n' +
+    '- Filter only on properties get_datasource_tool marks filterable. There is no to-number: numbers ' +
+    'stored as text compare as text, so match them with an in list of exact values.\n' +
+    '- Errors explain each problem and list valid names and values: fix the query from them rather ' +
+    'than giving up.';
   annotations = {
     title: 'Query Datasource',
     readOnlyHint: true,
@@ -105,18 +125,27 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
         `Query failed (HTTP ${response.status}): ${text}${retryHint(response)}`
       );
     }
-    const text = await readCapped(response, MAX_RESPONSE_BYTES);
+    const maxBytes = input.raw ? MAX_RAW_BYTES : MAX_SUMMARY_BYTES;
+    const text = await readCapped(response, maxBytes);
     if (text === undefined) {
       return errorResult(
-        `The matching features are too large to return (over ${MAX_RESPONSE_BYTES / 1000} KB). ` +
-          'Repeat the query with result.geometry "none" or "bbox_center", fewer properties in result.select, ' +
-          'or a smaller result.limit.'
+        `The matching features are too large to ${input.raw ? 'return' : 'read'} ` +
+          `(over ${maxBytes / 1000} KB). Repeat the query with result.geometry "none" or ` +
+          '"bbox_center", fewer properties in result.select, or a smaller result.limit.'
       );
     }
-
+    const page = JSON.parse(text) as QueryDatasourceOutput;
+    if (input.raw) {
+      return {
+        content: [{ type: 'text', text }],
+        structuredContent: page,
+        isError: false
+      };
+    }
+    const summary = summarize(page);
     return {
-      content: [{ type: 'text', text }],
-      structuredContent: JSON.parse(text) as QueryDatasourceOutput,
+      content: [{ type: 'text', text: summaryText(summary) }],
+      structuredContent: summary,
       isError: false
     };
   }
