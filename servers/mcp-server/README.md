@@ -581,7 +581,7 @@ Query the user's own data, uploaded to Mapbox as datasources (for example throug
 - `get_datasource_tool` describes one: its feature count, bounding box, geometry types, and each property's type, range and most common values, so a filter uses real property names and values.
 - `query_datasource_tool` returns the features in a bounding box or geometry, or closest to one, optionally filtered on their properties, as GeoJSON. It returns the API's errors whole, since they name the valid properties, and refuses a response over 100 KB with a hint to ask for less geometry or fewer features.
 
-**Requirements**: `get_datasource_tool` and `query_datasource_tool` need the `datasources:read` scope, which default public tokens have. `list_datasources_tool` needs `datasources:list`, which only secret tokens can have.
+**Requirements**: `get_datasource_tool` and `query_datasource_tool` need the `datasources:read` scope, which default public tokens have. `list_datasources_tool` needs `datasources:list` and `datasources:read`; only secret tokens can have `datasources:list`.
 
 **Example Usage**: "Which of my store locations are within 5 km of downtown Denver?"
 
