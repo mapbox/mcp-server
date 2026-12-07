@@ -286,6 +286,7 @@ describe('QueryDatasourceTool', () => {
     const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('result.geometry "none"');
+    expect(textOf(result)).not.toContain('bbox_center');
   });
 
   it('passes the problem details of a refused query through', async () => {

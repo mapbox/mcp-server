@@ -59,7 +59,7 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
     "filtered on their properties. Use it to answer questions about the user's own uploaded data. " +
     'Call get_datasource_tool first for exact property names and values.\n\n' +
     'Returns a summary by default: how many features this page returned, stats over them (min, max and ' +
-    'mean of numbers; the most common values of other properties), and a sample of up to 50 with a ' +
+    'mean of numbers; the most common values of other properties), and a sample of up to 50 with an ' +
     'approximate [longitude, latitude] each (its bounding-box center). That answers most questions: counts, what is typical, ' +
     'which places. Pass raw: true only when you need the GeoJSON itself, such as exact geometries or ' +
     "every feature's properties for another tool. Raw results are capped at 100 KB, so narrow them " +
@@ -137,8 +137,9 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
     if (text === undefined) {
       return errorResult(
         `The matching features are too large to ${input.raw ? 'return' : 'read'} ` +
-          `(over ${maxBytes / 1000} KB). Repeat the query with result.geometry "none" or ` +
-          '"bbox_center", fewer properties in result.select, or a smaller result.limit.'
+          `(over ${maxBytes / 1000} KB). Repeat the query with result.geometry ` +
+          `${input.raw ? '"none" or "bbox_center"' : '"none"'}, fewer properties in result.select, ` +
+          'or a smaller result.limit.'
       );
     }
     const page = JSON.parse(text) as QueryDatasourceOutput;
