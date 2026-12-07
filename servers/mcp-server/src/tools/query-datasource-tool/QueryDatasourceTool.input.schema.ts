@@ -33,7 +33,10 @@ const SpatialSchema = z
     within_distance: z
       .object({
         geometry,
-        distance: z.number().positive().describe('At most 250 km.'),
+        distance: z
+          .number()
+          .positive()
+          .describe('At most 250 km in any unit: 155 mi, 820,000 ft.'),
         unit: z.enum(['m', 'km', 'ft', 'mi']).default('m')
       })
       .optional()
