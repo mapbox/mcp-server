@@ -188,8 +188,7 @@ export class MapMatchingTool extends MapboxApiBasedTool<
       ...(validatedData as unknown as Record<string, unknown>),
       mapboxRender: { ref: selfFetchRef }
     };
-    const textOut =
-      JSON.stringify(validatedData, null, 2) + renderHint(selfFetchRef);
+    const textOut = JSON.stringify(validatedData) + renderHint(selfFetchRef);
 
     return {
       content: [{ type: 'text', text: textOut }],

@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Improvements
+
+- **Smaller tool results (#360).** Tools that put JSON in their text result (`directions_tool`, `map_matching_tool`, `matrix_tool`, `reverse_geocode_tool` and `category_search_tool` with `format: "json"`, `category_list_tool`, and the geometry from `union_tool`, `intersect_tool`, `difference_tool` and `convex_tool`) now send it without indentation. Same content, fewer tokens: about 23% less for a default `directions_tool` call, 45% for a 5x5 `matrix_tool` and 58% for a `map_matching_tool` trace. Measurements and next steps are in #359.
+
 ## 0.19.0 - 2026-12-03
 
 ### Features

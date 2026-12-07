@@ -62,7 +62,7 @@ export class UnionTool extends BaseTool<
           const text =
             `Union of ${input.polygons.length} polygons computed.\n` +
             `Result type: ${validated.type}\n` +
-            `GeoJSON geometry:\n${JSON.stringify(validated.geometry, null, 2)}`;
+            `GeoJSON geometry:\n${JSON.stringify(validated.geometry)}`;
 
           // Union is a pure function of its inputs — the ref carries the
           // inputs themselves (already present in this call's own

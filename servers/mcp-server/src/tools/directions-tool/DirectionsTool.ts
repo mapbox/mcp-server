@@ -342,7 +342,7 @@ export class DirectionsTool extends MapboxApiBasedTool<
     // Check response size; above the threshold the model gets a summary
     // and a short ref for the full response
     const RESPONSE_SIZE_THRESHOLD = 50 * 1024; // 50KB
-    const responseText = JSON.stringify(validatedData, null, 2);
+    const responseText = JSON.stringify(validatedData);
     const responseSize = responseText.length;
 
     // The map preview fetches its own route directly from the Directions

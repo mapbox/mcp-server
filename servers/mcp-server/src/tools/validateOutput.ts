@@ -50,7 +50,7 @@ export function validateAndSanitizeOutput<OutputSchema extends ZodTypeAny>(
     );
 
     // Create a text representation of the data
-    const jsonText = JSON.stringify(result.structuredContent, null, 2);
+    const jsonText = JSON.stringify(result.structuredContent);
 
     // Return without structuredContent to avoid MCP validation
     // But include the data as formatted text
