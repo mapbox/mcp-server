@@ -16,7 +16,7 @@ function generateVersion() {
   mkdirp('dist');
   
   const sha = execSync('git rev-parse HEAD').toString().trim();
-  const tag = execSync('git describe --tags --always').toString().trim();
+  const tag = execSync("git describe --tags --always --match 'mcp-devkit-server@v*'").toString().trim();
   const branch = execSync('git rev-parse --abbrev-ref HEAD').toString().trim();
   const version = process.env.npm_package_version;
   

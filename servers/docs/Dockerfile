@@ -18,7 +18,7 @@ COPY servers/docs servers/docs
 RUN pnpm --filter @mapbox/mcp-docs-server run build
 
 # Production dependencies and the build, without workspace symlinks
-RUN pnpm --filter @mapbox/mcp-docs-server deploy --prod --legacy --ignore-scripts /app
+RUN pnpm --filter @mapbox/mcp-docs-server deploy --prod --ignore-scripts /app
 
 FROM node:22-slim
 

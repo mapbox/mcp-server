@@ -27,7 +27,7 @@ function generateVersion() {
   mkdirp('dist');
 
   const sha = tryGit('rev-parse HEAD');
-  const tag = tryGit('describe --tags --always');
+  const tag = tryGit("describe --tags --always --match 'mcp-docs-server@v*'");
   const branch = tryGit('rev-parse --abbrev-ref HEAD');
   const version = process.env.npm_package_version;
 

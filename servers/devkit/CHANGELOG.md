@@ -3,7 +3,7 @@
 ### Maintenance
 
 - **DevKit moved into the mapbox/mcp-server monorepo, in `servers/devkit` (mapbox/mcp-server#346).** Step 3 of the MCP monorepo (AGI-1279). Nothing changes for users: the package name, version line, exports, `bin` and the ESM and CommonJS builds are the same, and `npm pack` publishes the same 842 files.
-  - **History:** devkit's 250 commits came along with their SHAs, through a merge of the repo moved into `servers/devkit`, so `git log --follow` and blame go back past the move.
+  - **History:** devkit's 250 commits came along with their SHAs, through a merge of the repo moved into `servers/devkit`. Blame goes back past the move. For a file's log, use the devkit side of that merge, `git log 179d418^2 -- src/index.ts`: `git log --follow` also picks up mcp-server's and docs' files at the same path.
   - **pnpm:** devkit installs from the workspace root with `pnpm install`. Most versions match its old `package-lock.json`. The runtime ones that moved are `@mapbox/mapbox-gl-style-spec` 14.36.0 (was 14.34.2) and small bumps to `router`, `express-rate-limit`, `encodeurl`, `ip-address` and `object-inspect`, all in range and what a fresh `npm install` of the package already gets. `@modelcontextprotocol/ext-apps` 0.3, which `@mcp-ui/server` pulls in, may not run its install script, since it only sets up Bun for its own development.
   - **Repo links:** `package.json`, `manifest.json` and `server.json` point at mapbox/mcp-server, and `server.json` sets `subfolder: servers/devkit` for the MCP Registry.
   - **Docker:** build from the repo root with `docker build -f servers/devkit/Dockerfile .`.
