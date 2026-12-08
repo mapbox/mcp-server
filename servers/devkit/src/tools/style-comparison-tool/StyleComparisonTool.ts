@@ -33,7 +33,7 @@ export class StyleComparisonTool extends BaseTool<
       resourceUri: 'ui://mapbox/style-comparison/index.html',
       csp: {
         connectDomains: ['https://*.mapbox.com'],
-        resourceDomains: ['https://*.mapbox.com'],
+        resourceDomains: ['https://*.mapbox.com', 'blob:'],
         frameDomains: ['https://*.mapbox.com']
       }
     }
