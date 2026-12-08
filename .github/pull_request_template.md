@@ -16,7 +16,7 @@
 
 - [ ] Tests added or updated (`pnpm test` passes)
 - [ ] Lint passes (`pnpm run lint`)
-- [ ] `servers/mcp-server/CHANGELOG.md` updated under `Unreleased`
+- [ ] The changed package's `CHANGELOG.md` (`servers/mcp-server/` or `servers/devkit/`) updated under `Unreleased`
 - [ ] Documentation updated if needed (README, JSDoc)
 
 ---

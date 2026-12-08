@@ -8,13 +8,16 @@ Node.js server implementing Model Context Protocol (MCP) for Mapbox APIs: geocod
 
 **See [servers/mcp-server](./servers/mcp-server/README.md) for setup, integration guides and the full list of tools.**
 
+The **Mapbox MCP DevKit Server**, for building Mapbox apps with AI coding assistants (styles, tokens, validation), is in [servers/devkit](./servers/devkit/README.md).
+
 ## Repository layout
 
 This repo is a [pnpm](https://pnpm.io) workspace.
 
-| Folder                                     | npm package                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------------ |
-| [servers/mcp-server](./servers/mcp-server) | [`@mapbox/mcp-server`](https://www.npmjs.com/package/@mapbox/mcp-server) |
+| Folder                                     | npm package                                                                            |
+| ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [servers/mcp-server](./servers/mcp-server) | [`@mapbox/mcp-server`](https://www.npmjs.com/package/@mapbox/mcp-server)               |
+| [servers/devkit](./servers/devkit)         | [`@mapbox/mcp-devkit-server`](https://www.npmjs.com/package/@mapbox/mcp-devkit-server) |
 
 ```sh
 pnpm install
