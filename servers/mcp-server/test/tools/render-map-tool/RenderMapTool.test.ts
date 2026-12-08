@@ -29,7 +29,7 @@ describe('RenderMapTool', () => {
         'https://events.mapbox.com',
         'https://api-staging.example.com'
       ],
-      resourceDomains: ['https://api.mapbox.com'],
+      resourceDomains: ['https://api.mapbox.com', 'blob:'],
       workerDomains: ['blob:']
     });
   });

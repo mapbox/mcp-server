@@ -2,7 +2,7 @@
   "dxt_version": "0.1",
   "display_name": "Mapbox MCP Server",
   "name": "@mapbox/mcp-server",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "description": "Mapbox MCP server.",
   "author": {
     "name": "Mapbox, Inc."
@@ -12,9 +12,7 @@
     "entry_point": "dist/esm/index.js",
     "mcp_config": {
       "command": "node",
-      "args": [
-        "${__dirname}/dist/esm/index.js"
-      ],
+      "args": ["${__dirname}/dist/esm/index.js"],
       "env": {
         "MAPBOX_ACCESS_TOKEN": "${user_config.MAPBOX_ACCESS_TOKEN}"
       }
