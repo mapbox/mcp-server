@@ -18,7 +18,7 @@ COPY servers/devkit servers/devkit
 RUN pnpm --filter @mapbox/mcp-devkit-server exec tshy
 
 # Production dependencies and the build, without workspace symlinks
-RUN pnpm --filter @mapbox/mcp-devkit-server deploy --prod --legacy --ignore-scripts /app
+RUN pnpm --filter @mapbox/mcp-devkit-server deploy --prod --ignore-scripts /app
 
 FROM node:22-slim
 

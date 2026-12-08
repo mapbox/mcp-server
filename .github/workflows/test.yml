@@ -34,6 +34,10 @@ jobs:
       - name: Check formatting
         run: pnpm -r format
 
+      # Only docs ran cspell in its own CI before the move.
+      - name: Spellcheck docs
+        run: pnpm --filter @mapbox/mcp-docs-server run spellcheck
+
       - name: Compile typescript
         run: pnpm -r build
 
