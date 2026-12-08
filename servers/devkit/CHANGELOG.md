@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.10.2 - 2026-12-08
+
 ### Maintenance
 
 - **DevKit moved into the mapbox/mcp-server monorepo, in `servers/devkit` (mapbox/mcp-server#346).** Step 3 of the MCP monorepo (AGI-1279). Nothing changes for users: the package name, version line, exports, `bin` and the ESM and CommonJS builds are the same, and `npm pack` publishes the same 842 files.
