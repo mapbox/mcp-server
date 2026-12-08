@@ -70,7 +70,7 @@ describe('MapAppUIResource', () => {
       | undefined;
     expect(meta?.ui?.csp).toEqual({
       connectDomains: ['https://api.mapbox.com', 'https://events.mapbox.com'],
-      resourceDomains: ['https://api.mapbox.com'],
+      resourceDomains: ['https://api.mapbox.com', 'blob:'],
       workerDomains: ['blob:']
     });
   });
