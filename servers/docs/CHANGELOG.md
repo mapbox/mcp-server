@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.4.1 - 2026-12-08
+
 ### Maintenance
 
 - **The docs server moved into the mapbox/mcp-server monorepo, in `servers/docs` (mapbox/mcp-server#347).** Step 4 of the MCP monorepo (AGI-1280). Nothing changes for users: the package name, version line, exports, `bin` and the ESM and CommonJS builds are the same, and `npm pack` publishes the same 287 files.

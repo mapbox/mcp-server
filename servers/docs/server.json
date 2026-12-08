@@ -7,13 +7,13 @@
     "source": "github",
     "subfolder": "servers/docs"
   },
-  "version": "0.4.0",
+  "version": "0.4.1",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "runtimeHint": "npx",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "identifier": "@mapbox/mcp-docs-server",
       "transport": {
         "type": "stdio"
