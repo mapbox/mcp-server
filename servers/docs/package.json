@@ -1,6 +1,6 @@
 {
   "name": "@mapbox/mcp-docs-server",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Mapbox MCP documentation server",
   "mcpName": "io.github.mapbox/mcp-docs-server",
   "main": "./dist/commonjs/index.js",
