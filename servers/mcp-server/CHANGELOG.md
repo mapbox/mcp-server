@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.19.0 - 2026-12-03
+
 ### Features
 
 - **`search_and_geocode_tool` takes a `limit` (#344).** It always asked Search Box for 10 results, so a lookup for one named place still put ten into the model's context. `limit` (1-10, default 10) lets the model ask for fewer. The map preview's self-fetch sends the same `limit`, so it shows the same results as the reply. Leaving it out keeps the old behavior.
@@ -9,6 +11,10 @@
   - **Chat to map (WebMCP):** the map registers tools through `document.modelContext` that act on the open map, so "show coffee shops on it" no longer opens a second map: `redraw_map` (takes `render_map_tool`'s arguments; the map calls `render_map_tool` itself and redraws in place), `search_map`, `add_places`, `move_map` and `read_map`. `search_map` searches near the map center without adding a "Search center" pin or distances, and a search that finds nothing leaves the map as it was. Only ChatGPT Desktop offers them to the model; on the web, a follow-up opens another map. With several maps open, the model picks the map from the conversation, not the tab in view.
   - **Pointing the model at the open map:** the server instructions, the `render_map_tool` description and the render hint data tools append name these tools, each saying it applies in ChatGPT Desktop, since ChatGPT on the web registers the tools but doesn't offer them to the model. In ChatGPT, the result of a call that opens a map names them too. The map's shared context doesn't name them. Other clients get the same instructions as before plus that one line.
   - **Layout in the host:** the map keeps its controls, labels and cards inside the area the host leaves uncovered (`hostContext.safeAreaInsets`), such as below ChatGPT's title bar on a phone, while the map itself runs underneath. Inline, it asks for no more height than the host allows (`containerDimensions.maxHeight`). `render_map_tool` has a square Mapbox mark icon for the entrypoint, since the wide server logo is unreadable in ChatGPT's "+" menu; `BaseTool` now passes `icons` through to `registerTool`.
+
+### Bug Fixes
+
+- **VS Code: the map no longer stays on "Loading…" (#350).** GL JS parses tiles in `blob:` workers. We declared `blob:` only in `workerDomains`, which isn't in the MCP Apps spec, and VS Code's CSP has no `worker-src`, so workers fall back to `script-src`, built from `resourceDomains`. The workers were blocked, so the globe stayed blank and the map never loaded. `blob:` is now in `resourceDomains` too.
 
 ### Maintenance
 
