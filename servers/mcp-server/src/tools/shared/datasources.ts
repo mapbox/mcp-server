@@ -25,7 +25,7 @@ export function datasourcesUrl(
   return url;
 }
 
-/** The datasource IDs api-sources accepts. */
+/** The datasource IDs the Datasources API accepts. */
 export const DATASOURCE_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export function errorResult(text: string): CallToolResult {
