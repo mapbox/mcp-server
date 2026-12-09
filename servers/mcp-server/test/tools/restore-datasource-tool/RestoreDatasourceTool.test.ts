@@ -36,10 +36,6 @@ function setup(routes: Record<string, Reply> = {}) {
         ]
       }
     },
-    [`GET ${BASE}/versions/300`]: {
-      status: 200,
-      body: { version: '300', parent_version: '200' }
-    },
     [`PUT ${BASE}/branches/main`]: {
       status: 200,
       body: { owner: 'test-user', id: 'trails', branch: 'main' }
@@ -77,24 +73,23 @@ describe('RestoreDatasourceTool', () => {
   it('sends custom header', async () => {
     const { httpRequest, mockHttpRequest } = setup();
     await new RestoreDatasourceTool({ httpRequest }).run(
-      { datasource: 'trails' },
+      { datasource: 'trails', version: '200' },
       withToken
     );
-    assertHeadersSent(mockHttpRequest, { callIndex: 0, expectedCalls: 3 });
+    assertHeadersSent(mockHttpRequest, { callIndex: 0, expectedCalls: 2 });
   });
 
-  it('undoes the latest change by restoring the version before it', async () => {
+  it('points main at the version it is given and names the one it replaced', async () => {
     const { httpRequest, mockHttpRequest } = setup();
     const result = await new RestoreDatasourceTool({ httpRequest }).run(
-      { datasource: 'trails' },
+      { datasource: 'trails', version: '200' },
       withToken
     );
     expect(calls(mockHttpRequest)).toEqual([
       `GET ${BASE}`,
-      `GET ${BASE}/versions/300`,
       `PUT ${BASE}/branches/main`
     ]);
-    const [, init] = mockHttpRequest.mock.calls[2];
+    const [, init] = mockHttpRequest.mock.calls[1];
     expect(JSON.parse(init.body as string)).toEqual({ version: '200' });
     expect(result.isError).toBeFalsy();
     expect(structuredOf<RestoreDatasourceOutput>(result)).toEqual({
@@ -107,19 +102,6 @@ describe('RestoreDatasourceTool', () => {
     );
   });
 
-  it('restores a version it is given without looking up history', async () => {
-    const { httpRequest, mockHttpRequest } = setup();
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
-      { datasource: 'trails', version: '150' },
-      withToken
-    );
-    expect(calls(mockHttpRequest)).toEqual([
-      `GET ${BASE}`,
-      `PUT ${BASE}/branches/main`
-    ]);
-    expect(structuredOf<RestoreDatasourceOutput>(result).version).toBe('150');
-  });
-
   it('does nothing when the datasource already serves that version', async () => {
     const { httpRequest, mockHttpRequest } = setup();
     const result = await new RestoreDatasourceTool({ httpRequest }).run(
@@ -129,22 +111,11 @@ describe('RestoreDatasourceTool', () => {
     expect(calls(mockHttpRequest)).toEqual([`GET ${BASE}`]);
     expect(result.isError).toBeFalsy();
     expect(textOf(result)).toBe('`trails` already serves version 300.');
-  });
-
-  it('says there is nothing to undo at the first version', async () => {
-    const { httpRequest, mockHttpRequest } = setup({
-      [`GET ${BASE}/versions/300`]: {
-        status: 200,
-        body: { version: '300', parent_version: null }
-      }
+    expect(structuredOf<RestoreDatasourceOutput>(result)).toEqual({
+      datasource: 'trails',
+      version: '300',
+      replaced_version: '300'
     });
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
-      { datasource: 'trails' },
-      withToken
-    );
-    expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('first version');
-    expect(calls(mockHttpRequest)).not.toContain(`PUT ${BASE}/branches/main`);
   });
 
   it('says an empty datasource has nothing to restore', async () => {
@@ -155,7 +126,7 @@ describe('RestoreDatasourceTool', () => {
       }
     });
     const result = await new RestoreDatasourceTool({ httpRequest }).run(
-      { datasource: 'trails' },
+      { datasource: 'trails', version: '200' },
       withToken
     );
     expect(result.isError).toBe(true);
@@ -167,7 +138,7 @@ describe('RestoreDatasourceTool', () => {
       [`GET ${BASE}`]: { status: 404, body: { message: 'Not Found' } }
     });
     const result = await new RestoreDatasourceTool({ httpRequest }).run(
-      { datasource: 'trails' },
+      { datasource: 'trails', version: '200' },
       withToken
     );
     expect(textOf(result)).toBe('No datasource `trails`.');
@@ -190,6 +161,23 @@ describe('RestoreDatasourceTool', () => {
     );
   });
 
+  it('reports a failed restore', async () => {
+    const { httpRequest } = setup({
+      [`PUT ${BASE}/branches/main`]: {
+        status: 500,
+        body: { message: 'Internal Server Error' }
+      }
+    });
+    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+      { datasource: 'trails', version: '150' },
+      withToken
+    );
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain(
+      'Restoring version 150 of `trails` failed'
+    );
+  });
+
   it('names the scope a restore needs when the token is refused', async () => {
     const { httpRequest } = setup({
       [`PUT ${BASE}/branches/main`]: {
@@ -204,10 +192,13 @@ describe('RestoreDatasourceTool', () => {
     expect(textOf(result)).toContain('datasources:write scope');
   });
 
-  it('rejects a version that is not a version id', async () => {
+  it.each([
+    ['is missing', {}],
+    ['is not a version id', { version: 'main' }]
+  ])('rejects a call whose version %s', async (_, extra) => {
     const { httpRequest, mockHttpRequest } = setup();
     const result = await new RestoreDatasourceTool({ httpRequest }).run(
-      { datasource: 'trails', version: 'main' },
+      { datasource: 'trails', ...extra },
       withToken
     );
     expect(result.isError).toBe(true);

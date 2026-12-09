@@ -12,10 +12,9 @@ export const RestoreDatasourceInputSchema = z.object({
   version: z
     .string()
     .regex(/^[1-9]\d{0,18}$/, 'A version is a numeric id.')
-    .optional()
     .describe(
-      'The version to restore. Omit it to undo the latest change. Give it only when the user named it or an ' +
-        'earlier result reported it.'
+      "The version to restore: one the user named, or one an earlier result reported, such as an upload's " +
+        'previous_version.'
     )
 });
 

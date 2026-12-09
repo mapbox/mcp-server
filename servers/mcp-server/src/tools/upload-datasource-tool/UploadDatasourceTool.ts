@@ -222,14 +222,23 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     }
 
     const status = toUploadStatus(input.datasource, waited.state);
+    // A failed upload changed nothing, so there is nothing to undo.
+    const undoable =
+      previousVersion !== undefined &&
+      status.status !== 'failed' &&
+      status.status !== 'retry';
     const output: UploadDatasourceOutput = {
       ...status,
       created,
-      ...(previousVersion ? { previous_version: previousVersion } : {})
+      ...(undoable ? { previous_version: previousVersion } : {})
     };
     let text = describeUploadStatus(status, waited.waitedSeconds);
-    if (previousVersion && status.status === 'completed') {
-      text += `\nIt replaced version ${previousVersion}. To undo it, use restore_datasource_tool.`;
+    if (undoable) {
+      const restore = `version ${previousVersion} with restore_datasource_tool`;
+      text +=
+        status.status === 'completed'
+          ? `\nIt replaced version ${previousVersion}. To undo it, restore ${restore}.`
+          : `\nOnce it completes, restoring ${restore} undoes it.`;
     }
     if (created) {
       text = `Created datasource \`${input.datasource}\`. ${text}`;

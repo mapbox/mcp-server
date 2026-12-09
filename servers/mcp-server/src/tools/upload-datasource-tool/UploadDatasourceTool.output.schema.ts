@@ -10,7 +10,7 @@ export const UploadDatasourceOutputSchema = UploadStatusSchema.extend({
     .string()
     .optional()
     .describe(
-      'The version the datasource served before this upload; restore it to undo the upload'
+      'The version the datasource served before this upload; restore it to undo the upload once it completes'
     )
 });
 

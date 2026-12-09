@@ -25,10 +25,10 @@ export class RestoreDatasourceTool extends MapboxApiBasedTool<
 > {
   name = 'restore_datasource_tool';
   description =
-    "Makes one of the user's datasources serve an earlier version again. Without a version, it undoes the " +
-    'latest change, such as an upload. With one, it restores that version: use a version the user named or an ' +
-    'earlier result reported, and ask the user rather than stepping back through versions to search for one. ' +
-    'The result names the version it replaced, so a restore can itself be reversed.';
+    "Makes one of the user's datasources serve an earlier version again, for example to undo an upload by " +
+    "restoring the upload's previous_version. Use a version the user named or an earlier result reported; if " +
+    "there is none, ask the user which version they mean rather than searching the datasource's history. The " +
+    'result names the version it replaced, so a restore can itself be reversed.';
   annotations = {
     title: 'Restore Datasource',
     readOnlyHint: false,
@@ -75,34 +75,18 @@ export class RestoreDatasourceTool extends MapboxApiBasedTool<
       );
     }
 
-    let target = input.version;
-    if (target === undefined) {
-      const versionUrl = new URL(base);
-      versionUrl.pathname += `/versions/${current}`;
-      const versionResponse = await this.httpRequest(versionUrl.toString());
-      if (!versionResponse.ok) {
-        return failure(
-          `Looking up version ${current} of ${name}`,
-          versionResponse,
-          await this.getErrorMessage(versionResponse),
-          'datasources:read'
-        );
-      }
-      const { parent_version } = (await versionResponse.json()) as {
-        parent_version?: string | null;
-      };
-      if (!parent_version) {
-        return errorResult(
-          `${name} is at its first version, ${current}, so there is no earlier change to undo.`
-        );
-      }
-      target = parent_version;
-    }
+    const target = input.version;
     if (target === current) {
+      const output: RestoreDatasourceOutput = {
+        datasource: input.datasource,
+        version: current,
+        replaced_version: current
+      };
       return {
         content: [
           { type: 'text', text: `${name} already serves version ${current}.` }
         ],
+        structuredContent: output,
         isError: false
       };
     }
