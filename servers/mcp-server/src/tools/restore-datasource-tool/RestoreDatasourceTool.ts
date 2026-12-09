@@ -100,7 +100,7 @@ export class RestoreDatasourceTool extends MapboxApiBasedTool<
     });
     if (response.status === 404) {
       return errorResult(
-        `${name} has no version ${target}, or it is no longer kept. ${name} still serves version ${current}.`
+        `${name} has no version ${target}. ${name} still serves version ${current}.`
       );
     }
     if (!response.ok) {

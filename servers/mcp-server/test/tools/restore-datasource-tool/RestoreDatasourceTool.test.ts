@@ -157,7 +157,7 @@ describe('RestoreDatasourceTool', () => {
     );
     expect(result.isError).toBe(true);
     expect(textOf(result)).toBe(
-      '`trails` has no version 150, or it is no longer kept. `trails` still serves version 300.'
+      '`trails` has no version 150. `trails` still serves version 300.'
     );
   });
 
