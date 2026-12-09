@@ -254,6 +254,42 @@ describe('UploadDatasourceTool', () => {
     ]);
   });
 
+  it('reports the version an append replaced, so it can be undone', async () => {
+    const { httpRequest } = setup(undefined, (method, path) =>
+      method === 'GET' && path === '/db/v1/datasources/test-user/trails'
+        ? {
+            status: 200,
+            body: {
+              initial_version: '41',
+              branches: [{ name: 'main', version: '41' }]
+            }
+          }
+        : undefined
+    );
+    const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
+      { datasource: 'trails', mode: 'append', geojson: GEOJSON },
+      hosted
+    );
+    expect(structuredOf<UploadDatasourceOutput>(result).previous_version).toBe(
+      '41'
+    );
+    expect(textOf(result)).toContain(
+      'To undo it, use restore_datasource_tool.'
+    );
+  });
+
+  it('reports no previous version for a new datasource', async () => {
+    const { httpRequest } = setup();
+    const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
+      { datasource: 'trails', mode: 'create', geojson: GEOJSON },
+      hosted
+    );
+    expect(
+      structuredOf<UploadDatasourceOutput>(result).previous_version
+    ).toBeUndefined();
+    expect(textOf(result)).not.toContain('restore_datasource_tool');
+  });
+
   it('says when every feature went in unchanged', async () => {
     const { httpRequest } = setup([{ ...COMPLETED, warnings: [] }]);
     const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(

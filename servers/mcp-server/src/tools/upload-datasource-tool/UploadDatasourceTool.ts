@@ -115,14 +115,16 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     }
 
     let created = false;
+    let previousVersion: string | undefined;
     if (input.mode === 'create') {
       const createFailure = await this.create(base, input, started);
       if (createFailure) return createFailure;
       created = true;
     } else {
       // An upload to a missing datasource is accepted and only fails once ingested.
-      const missing = await this.checkExists(base, input.datasource, started);
-      if (missing) return missing;
+      const existing = await this.checkExists(base, input.datasource, started);
+      if ('content' in existing) return existing;
+      previousVersion = existing.main;
     }
     if (Date.now() >= started + MAX_WAIT_SECONDS * 1000) {
       return errorResult(
@@ -220,8 +222,15 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     }
 
     const status = toUploadStatus(input.datasource, waited.state);
-    const output: UploadDatasourceOutput = { ...status, created };
+    const output: UploadDatasourceOutput = {
+      ...status,
+      created,
+      ...(previousVersion ? { previous_version: previousVersion } : {})
+    };
     let text = describeUploadStatus(status, waited.waitedSeconds);
+    if (previousVersion && status.status === 'completed') {
+      text += `\nIt replaced version ${previousVersion}. To undo it, use restore_datasource_tool.`;
+    }
     if (created) {
       text = `Created datasource \`${input.datasource}\`. ${text}`;
       if (status.status === 'failed' || status.status === 'retry') {
@@ -281,7 +290,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     base: URL,
     datasource: string,
     started: number
-  ): Promise<CallToolResult | undefined> {
+  ): Promise<CallToolResult | { main?: string }> {
     let response: Response;
     try {
       response = await this.httpRequest(base.toString(), {
@@ -292,7 +301,18 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
         `Looking up datasource \`${datasource}\` failed (${reasonOf(error)}), so nothing was uploaded.`
       );
     }
-    if (response.ok) return undefined;
+    if (response.ok) {
+      try {
+        const detail = (await response.json()) as {
+          branches?: { name: string; version: string }[];
+        };
+        return {
+          main: detail.branches?.find((b) => b.name === 'main')?.version
+        };
+      } catch {
+        return {};
+      }
+    }
     if (response.status === 404) {
       return errorResult(
         `No datasource \`${datasource}\`. To make it, call again with mode 'create'.`
