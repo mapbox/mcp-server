@@ -85,6 +85,74 @@ describe('HttpPipeline', () => {
       expect(response.status).toBe(429);
     });
 
+    it('does not retry a POST that failed with a 5xx', async () => {
+      const mockFetch = createMockFetch([
+        { status: 502 },
+        { status: 200, ok: true }
+      ]);
+      const pipeline = new HttpPipeline(mockFetch);
+      pipeline.usePolicy(new RetryPolicy(3, 1, 10));
+
+      const response = await pipeline.execute('http://test', {
+        method: 'post'
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(response.status).toBe(502);
+    });
+
+    it('retries a POST its caller marked safe to retry', async () => {
+      const mockFetch = createMockFetch([
+        { status: 502 },
+        { status: 200, ok: true }
+      ]);
+      const pipeline = new HttpPipeline(mockFetch);
+      pipeline.usePolicy(new RetryPolicy(3, 1, 10));
+
+      const response = await pipeline.execute('http://test', {
+        method: 'POST',
+        retrySafe: true
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(response.status).toBe(200);
+    });
+
+    it('does not retry a POST that was rate limited', async () => {
+      const mockFetch = createMockFetch([
+        { status: 429 },
+        { status: 200, ok: true }
+      ]);
+      const pipeline = new HttpPipeline(mockFetch);
+      pipeline.usePolicy(new RetryPolicy(3, 1, 10));
+
+      const response = await pipeline.execute('http://test', {
+        method: 'POST'
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(response.status).toBe(429);
+    });
+
+    it('reads the method from a Request', async () => {
+      const mockFetch = createMockFetch([
+        { status: 500 },
+        { status: 500 },
+        { status: 200, ok: true }
+      ]);
+      const pipeline = new HttpPipeline(mockFetch);
+      pipeline.usePolicy(new RetryPolicy(3, 1, 10));
+
+      const post = await pipeline.execute(
+        new Request('http://test', { method: 'POST' })
+      );
+      const get = await pipeline.execute(new Request('http://test'));
+
+      expect(post.status).toBe(500);
+      expect(get.status).toBe(200);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
     it('does not retry on 400 errors', async () => {
       const mockFetch = createMockFetch([{ status: 400 }]);
       const pipeline = new HttpPipeline(mockFetch);

@@ -146,7 +146,8 @@ export class ReportTool extends MapboxApiBasedTool<
     const response = await this.httpRequest(url.toString(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      retrySafe: true
     });
 
     if (!response.ok) {
