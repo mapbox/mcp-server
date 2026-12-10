@@ -68,6 +68,15 @@ export type Job = z.infer<typeof JobSchema>;
 const SUCCEEDED = new Set(['success', 'complete']);
 const DONE = new Set([...SUCCEEDED, 'failed', 'superseded']);
 
+/** How a publish stands, from its job. */
+export function publishStatus(
+  job: Job
+): 'publishing' | 'published' | 'failed' | 'superseded' {
+  if (SUCCEEDED.has(job.stage)) return 'published';
+  if (job.stage === 'failed' || job.stage === 'superseded') return job.stage;
+  return 'publishing';
+}
+
 export function toJob(tileset: string, job: ApiJob): Job {
   return {
     tileset,
