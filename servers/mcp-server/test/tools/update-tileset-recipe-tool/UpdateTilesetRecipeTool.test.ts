@@ -34,6 +34,22 @@ describe('UpdateTilesetRecipeTool', () => {
     });
   });
 
+  it("builds layer sources in the tileset's own account", async () => {
+    const { httpRequest, mockHttpRequest } = routes({
+      'PUT /tilesets/v2/org.trees/recipe': {
+        status: 200,
+        body: { recipe: {}, version: 'v3' }
+      }
+    });
+    await new UpdateTilesetRecipeTool({ httpRequest }).run(
+      { tileset: 'org.trees', layers: [{ datasource: 'trees' }] },
+      withToken
+    );
+    expect(
+      JSON.parse(mockHttpRequest.mock.calls[0][1].body).layers.trees.source
+    ).toBe('mapbox://datasource/org/trees');
+  });
+
   it('says when there is no such tileset', async () => {
     const { httpRequest } = routes({});
     const result = await new UpdateTilesetRecipeTool({ httpRequest }).run(
