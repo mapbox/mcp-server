@@ -3,11 +3,11 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 
-export type Confirmation = 'confirmed' | 'declined' | 'unavailable';
+export type Confirmation = 'confirmed' | 'declined' | 'unavailable' | 'failed';
 
 /**
- * Asks the user to confirm in the app, where the client supports elicitation. `unavailable`, also when the
- * prompt fails, leaves the model to ask in chat; only the user's own answer is `declined`.
+ * Asks the user to confirm in the app, where the client supports elicitation. `unavailable` means the client
+ * can't ask, `failed` that the prompt broke; neither is the user's answer.
  */
 export async function confirmInApp(
   server: McpServer | null,
@@ -36,6 +36,6 @@ export async function confirmInApp(
       ? 'confirmed'
       : 'declined';
   } catch {
-    return 'unavailable';
+    return 'failed';
   }
 }

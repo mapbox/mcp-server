@@ -216,6 +216,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
           `The user declined publishing ${name}; nothing was published.`
         );
       case 'unavailable':
+      case 'failed':
         return result(
           output,
           `${cost(name)} Nothing was published. ${COST_NOTE} Tell the user the cost; only once they agree, ` +

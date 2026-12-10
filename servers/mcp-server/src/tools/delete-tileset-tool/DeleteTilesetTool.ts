@@ -60,6 +60,11 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
       `Delete tileset ${id}? Maps and styles using it stop showing it, and it can't be undone. Its datasources are kept.`,
       'Delete this tileset'
     );
+    if (confirmation === 'failed') {
+      return errorResult(
+        `Couldn't ask the user to confirm deleting \`${id}\` in the app; nothing was deleted.`
+      );
+    }
     if (confirmation === 'declined') {
       return okResult(
         `The user declined deleting \`${id}\`; nothing was deleted.`,

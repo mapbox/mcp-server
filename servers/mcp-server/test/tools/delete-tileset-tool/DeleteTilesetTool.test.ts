@@ -22,30 +22,59 @@ describe('DeleteTilesetTool', () => {
     });
   });
 
-  it('deletes nothing when the user declines in the app', async () => {
+  function inApp(elicitInput: () => Promise<unknown>) {
+    return {
+      server: {
+        getClientCapabilities: () => ({ elicitation: {} }),
+        elicitInput,
+        sendLoggingMessage: () => {}
+      },
+      registerTool: () => {}
+    } as unknown as Parameters<DeleteTilesetTool['installTo']>[0];
+  }
+
+  it.each([
+    [
+      'declines',
+      async () => ({ action: 'accept', content: { confirm: false } }),
+      false
+    ],
+    [
+      "can't be asked",
+      async () => {
+        throw new Error('elicitation failed');
+      },
+      true
+    ]
+  ])(
+    'deletes nothing when the user %s in the app',
+    async (_, elicitInput, isError) => {
+      const { httpRequest, calls } = routes({
+        [`DELETE ${TILESET}`]: { status: 204 }
+      });
+      const tool = new DeleteTilesetTool({ httpRequest });
+      tool.installTo(inApp(elicitInput));
+
+      const result = await tool.run({ tileset: 'trees' }, withToken);
+
+      expect(calls()).toEqual([]);
+      expect(result.isError).toBe(isError);
+      expect(textOf(result)).toContain('nothing was deleted');
+    }
+  );
+
+  it('deletes once the user confirms in the app', async () => {
     const { httpRequest, calls } = routes({
       [`DELETE ${TILESET}`]: { status: 204 }
     });
     const tool = new DeleteTilesetTool({ httpRequest });
-    tool.installTo({
-      server: {
-        getClientCapabilities: () => ({ elicitation: {} }),
-        elicitInput: async () => ({
-          action: 'accept',
-          content: { confirm: false }
-        }),
-        sendLoggingMessage: () => {}
-      },
-      registerTool: () => {}
-    } as unknown as Parameters<DeleteTilesetTool['installTo']>[0]);
+    tool.installTo(
+      inApp(async () => ({ action: 'accept', content: { confirm: true } }))
+    );
 
-    const result = await tool.run({ tileset: 'trees' }, withToken);
+    await tool.run({ tileset: 'trees' }, withToken);
 
-    expect(calls()).toEqual([]);
-    expect(result.structuredContent).toEqual({
-      tileset: 'penny.trees',
-      deleted: false
-    });
+    expect(calls()).toEqual([`DELETE ${TILESET}`]);
   });
 
   it('says when there is no such tileset', async () => {
