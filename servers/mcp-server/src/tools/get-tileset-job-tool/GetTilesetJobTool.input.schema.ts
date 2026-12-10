@@ -2,7 +2,8 @@
 // Licensed under the MIT License.
 
 import { z } from 'zod';
-import { JobWaitSecondsSchema, TilesetSchema } from '../shared/tilesets.js';
+import { JobWaitSecondsSchema } from '../shared/tilesetJobs.js';
+import { TilesetSchema } from '../shared/tilesets.js';
 
 export const GetTilesetJobInputSchema = z.object({
   tileset: TilesetSchema,

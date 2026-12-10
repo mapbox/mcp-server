@@ -4,14 +4,19 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
-import { NO_ACCOUNT, errorResult, failure } from '../shared/apiResults.js';
+import {
+  NO_ACCOUNT,
+  errorResult,
+  failure,
+  okResult
+} from '../shared/apiResults.js';
 import {
   WRITE_SCOPES,
   fullTilesetId,
-  resolveRecipe,
   tilesetsErrorMessage,
   tilesetsUrl
 } from '../shared/tilesets.js';
+import { resolveRecipe } from '../shared/tilesetRecipes.js';
 import {
   CreateTilesetInputSchema,
   type CreateTilesetInput
@@ -83,15 +88,9 @@ export class CreateTilesetTool extends MapboxApiBasedTool<
     }
 
     const output: CreateTilesetOutput = { id, recipe: resolved.recipe };
-    return {
-      content: [
-        {
-          type: 'text',
-          text: `Created tileset \`${id}\`. Nothing is tiled yet: publish it with publish_tileset_tool, which quotes the cost first.`
-        }
-      ],
-      structuredContent: output,
-      isError: false
-    };
+    return okResult(
+      `Created tileset \`${id}\`. Nothing is tiled yet: publish it with publish_tileset_tool, which quotes the cost first.`,
+      output
+    );
   }
 }

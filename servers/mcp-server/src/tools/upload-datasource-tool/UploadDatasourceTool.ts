@@ -14,6 +14,7 @@ import {
   errorResult,
   errorText,
   failure,
+  reasonOf,
   trimPeriod
 } from '../shared/apiResults.js';
 import { datasourcesUrl, hasData } from '../shared/datasources.js';
@@ -466,13 +467,6 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     );
     return emptyNote ? errorResult(errorText(result) + emptyNote) : result;
   }
-}
-
-function reasonOf(error: unknown): string {
-  if (error instanceof Error && error.name === 'TimeoutError') {
-    return 'it took too long';
-  }
-  return error instanceof Error ? error.message : String(error);
 }
 
 function megabytes(bytes: number): string {

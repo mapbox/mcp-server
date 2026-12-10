@@ -4,7 +4,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { HttpRequest } from '../../utils/types.js';
-import { errorText, failure, trimPeriod } from './apiResults.js';
+import { errorText, failure, reasonOf, trimPeriod } from './apiResults.js';
 import {
   MAX_WAIT_SECONDS,
   READ_CUTOFF_MS,
@@ -278,14 +278,8 @@ export async function waitForUpload(params: {
       });
       if (response.ok) state = (await response.json()) as ApiUploadState;
     } catch (error) {
-      const reason =
-        error instanceof Error && error.name === 'TimeoutError'
-          ? 'it took too long'
-          : error instanceof Error
-            ? error.message
-            : String(error);
       return {
-        error: `Checking upload ${params.uploadId} failed (${trimPeriod(reason)}).`
+        error: `Checking upload ${params.uploadId} failed (${trimPeriod(reasonOf(error))}).`
       };
     }
     if (!state) {

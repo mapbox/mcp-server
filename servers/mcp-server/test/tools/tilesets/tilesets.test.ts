@@ -4,9 +4,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   RecipeLayersSchema,
-  fullTilesetId,
   recipeFor,
-  resolveRecipe,
+  resolveRecipe
+} from '../../../src/tools/shared/tilesetRecipes.js';
+import {
+  fullTilesetId,
   tilesetsErrorMessage,
   toTilesetSummary
 } from '../../../src/tools/shared/tilesets.js';

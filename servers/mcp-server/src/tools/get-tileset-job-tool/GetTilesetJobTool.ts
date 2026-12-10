@@ -6,12 +6,8 @@ import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
 import { NO_ACCOUNT, errorResult } from '../shared/apiResults.js';
 import { defaultSleep, type Sleep } from '../shared/callBudget.js';
-import {
-  JobSchema,
-  fullTilesetId,
-  jobResult,
-  waitForJob
-} from '../shared/tilesets.js';
+import { JobSchema, jobResult, waitForJob } from '../shared/tilesetJobs.js';
+import { fullTilesetId } from '../shared/tilesets.js';
 import {
   GetTilesetJobInputSchema,
   type GetTilesetJobInput

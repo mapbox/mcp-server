@@ -13,6 +13,24 @@ export function trimPeriod(text: string): string {
   return text.replace(/\.$/, '');
 }
 
+export function okResult(
+  text: string,
+  structuredContent: Record<string, unknown>
+): CallToolResult {
+  return {
+    content: [{ type: 'text', text }],
+    structuredContent,
+    isError: false
+  };
+}
+
+export function reasonOf(error: unknown): string {
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return 'it took too long';
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function errorResult(text: string): CallToolResult {
   return { content: [{ type: 'text', text }], isError: true };
 }
