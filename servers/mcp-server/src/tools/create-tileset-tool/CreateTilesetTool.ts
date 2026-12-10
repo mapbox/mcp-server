@@ -57,7 +57,7 @@ export class CreateTilesetTool extends MapboxApiBasedTool<
   ): Promise<CallToolResult> {
     const id = fullTilesetId(accessToken, input.tileset);
     if (!id) return errorResult(NO_ACCOUNT);
-    const resolved = resolveRecipe(accessToken, input);
+    const resolved = resolveRecipe(id, input);
     if ('error' in resolved) return errorResult(resolved.error);
 
     const response = await this.httpRequest(

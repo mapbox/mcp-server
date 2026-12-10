@@ -45,16 +45,16 @@ describe('tilesets helpers', () => {
 
   it('takes exactly one of layers and recipe', () => {
     const recipe = { version: 1, layers: {} };
-    expect(resolveRecipe(token, {})).toEqual({
+    expect(resolveRecipe('penny.trees', {})).toEqual({
       error: 'Give exactly one of layers and recipe.'
     });
     expect(
-      resolveRecipe(token, {
+      resolveRecipe('penny.trees', {
         recipe,
         layers: [{ datasource: 'a', minzoom: 0, maxzoom: 1 }]
       })
     ).toHaveProperty('error');
-    expect(resolveRecipe(token, { recipe })).toEqual({ recipe });
+    expect(resolveRecipe('penny.trees', { recipe })).toEqual({ recipe });
   });
 
   it('rejects two layers with the same name', () => {

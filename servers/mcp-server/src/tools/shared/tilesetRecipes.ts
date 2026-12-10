@@ -2,8 +2,6 @@
 // Licensed under the MIT License.
 
 import { z } from 'zod';
-import { getUserNameFromToken } from '../../utils/jwtUtils.js';
-import { NO_ACCOUNT } from './apiResults.js';
 import { DATASOURCE_ID } from './datasources.js';
 
 export const RecipeLayersSchema = z
@@ -60,18 +58,16 @@ export const RecipeInputSchema = z.object({
   recipe: RecipeSchema.optional()
 });
 
+/** The recipe the input describes, with datasources from the tileset's own account. */
 export function resolveRecipe(
-  accessToken: string,
+  tileset: string,
   input: z.infer<typeof RecipeInputSchema>
 ): { recipe: Recipe } | { error: string } {
   const { layers, recipe } = input;
   const ambiguous = { error: 'Give exactly one of layers and recipe.' };
   if (recipe) return layers ? ambiguous : { recipe };
   if (!layers) return ambiguous;
-  const account = getUserNameFromToken(accessToken);
-  return account
-    ? { recipe: recipeFor(account, layers) }
-    : { error: NO_ACCOUNT };
+  return { recipe: recipeFor(tileset.split('.')[0], layers) };
 }
 
 /** A recipe tiling each datasource as one layer, following its `main` branch. */
