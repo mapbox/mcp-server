@@ -98,31 +98,41 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
       while (!failed && next < datasources.length) {
         const i = next++;
         const { id } = datasources[i];
-        const detail = await this.httpRequest(
-          datasourcesUrl(accessToken, `/${encodeURIComponent(id)}`)!.toString()
-        );
-        // Deleted since the list was read.
-        if (detail.status === 404) {
-          summaries[i] = null;
-          continue;
-        }
-        // Stop reading at the first failure: a rate limit would refuse the rest too.
-        if (!detail.ok) {
-          failed = failure(
-            'Reading datasource details',
-            detail,
-            await this.getErrorMessage(detail),
-            'datasources:read'
+        try {
+          const detail = await this.httpRequest(
+            datasourcesUrl(
+              accessToken,
+              `/${encodeURIComponent(id)}`
+            )!.toString()
+          );
+          // Deleted since the list was read.
+          if (detail.status === 404) {
+            summaries[i] = null;
+            continue;
+          }
+          // Stop reading at the first failure: a rate limit would refuse the rest too.
+          if (!detail.ok) {
+            failed = failure(
+              'Reading datasource details',
+              detail,
+              await this.getErrorMessage(detail),
+              'datasources:read'
+            );
+            return;
+          }
+          const { display_name, branches } =
+            (await detail.json()) as DatasourceDetail;
+          summaries[i] = {
+            id,
+            display_name,
+            empty: !branches.some((b) => b.name === 'main')
+          };
+        } catch (error) {
+          failed = errorResult(
+            `Reading datasource details failed (${error instanceof Error ? error.message : String(error)}).`
           );
           return;
         }
-        const { display_name, branches } =
-          (await detail.json()) as DatasourceDetail;
-        summaries[i] = {
-          id,
-          display_name,
-          empty: !branches.some((b) => b.name === 'main')
-        };
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
@@ -130,9 +140,13 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
       datasources: summaries.filter((s): s is DatasourceSummary => s !== null),
       next_start: nextStart(response.headers.get('link'))
     };
+    const detailsError = failed
+      ? (failed.content[0] as { text: string }).text
+      : undefined;
 
     const listed = output.datasources;
     const unread = listed.filter((d) => d.empty === undefined).length;
+    if (detailsError && unread > 0) output.details_error = detailsError;
     const lines = listed.map(
       (d) =>
         `- ${d.id}${d.display_name ? ` "${d.display_name}"` : ''}` +
@@ -149,7 +163,7 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
           ? 'No datasources on this page.'
           : 'This account has no datasources.',
       failed && unread > 0
-        ? `Couldn't read the details of ${unread} datasource${unread === 1 ? '' : 's'}: ${(failed.content[0] as { text: string }).text}`
+        ? `Couldn't read the details of ${unread} datasource${unread === 1 ? '' : 's'}: ${detailsError}`
         : undefined,
       output.next_start
         ? `More follow: call again with start "${output.next_start}".`

@@ -120,12 +120,39 @@ describe('ListDatasourcesTool', () => {
         { id: 'trails', display_name: 'Colorado trails', empty: false },
         { id: 'draft' }
       ],
-      next_start: 'abc123'
+      next_start: 'abc123',
+      details_error: expect.stringContaining('Too Many Requests')
     });
     expect(textOf(result)).toContain('- draft (details not read)');
     expect(textOf(result)).toContain(
       "Couldn't read the details of 1 datasource"
     );
+  });
+
+  it.each([
+    ['a network error', 'throw'],
+    ['a body that is not JSON', 'not-json']
+  ])('keeps the page when a detail read hits %s', async (_, failure) => {
+    const { httpRequest, mockHttpRequest } = setup();
+    const ok = mockHttpRequest.getMockImplementation()!;
+    mockHttpRequest.mockImplementation(async (url: string) => {
+      if (!new URL(url).pathname.endsWith('/draft')) return ok(url);
+      if (failure === 'throw') throw new TypeError('fetch failed');
+      return {
+        ...respond({}),
+        json: async () => {
+          throw new SyntaxError('Unexpected token <');
+        }
+      };
+    });
+    const result = await new ListDatasourcesTool({ httpRequest }).run(
+      {},
+      withToken
+    );
+    expect(result.isError).toBe(false);
+    const output = structuredOf<ListDatasourcesOutput>(result);
+    expect(output.datasources[1]).toEqual({ id: 'draft' });
+    expect(output.details_error).toBeDefined();
   });
 
   it('stops reading details after one fails', async () => {

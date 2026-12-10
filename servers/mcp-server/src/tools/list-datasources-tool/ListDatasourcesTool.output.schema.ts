@@ -25,7 +25,13 @@ export const ListDatasourcesOutputSchema = z.object({
   next_start: z
     .string()
     .optional()
-    .describe('Pass as `start` for the next page. Absent on the last page.')
+    .describe('Pass as `start` for the next page. Absent on the last page.'),
+  details_error: z
+    .string()
+    .optional()
+    .describe(
+      "Why some datasources' details couldn't be read; those are listed by ID only. Absent when all were read."
+    )
 });
 
 export type DatasourceSummary = z.infer<typeof DatasourceSummarySchema>;
