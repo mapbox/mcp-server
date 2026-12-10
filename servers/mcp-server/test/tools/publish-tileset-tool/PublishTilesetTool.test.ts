@@ -41,7 +41,9 @@ describe('PublishTilesetTool', () => {
       tileset: 'penny.trees',
       status: 'quoted',
       cu: 12.5,
-      quote_id: QUOTE_ID
+      quote_id: QUOTE_ID,
+      workbench_url:
+        'https://console.mapbox.com/data-workbench/penny.trees/edit'
     });
     expect(textOf(result)).toContain('estimated at 12.5 CU');
     expect(textOf(result)).toContain('only once they agree');
@@ -414,6 +416,9 @@ describe('PublishTilesetTool', () => {
       const [request] = app.elicitInput.mock.calls[0]!;
       expect(request.message).toContain('estimated at 12.5 CU');
       expect(request.message).toContain('https://www.mapbox.com/pricing#data');
+      expect(request.message).toContain(
+        'You can see how the tileset will look before publishing in Data Workbench: https://console.mapbox.com/data-workbench/penny.trees/edit'
+      );
       expect(calls()).toContain(PUBLISH);
       expect(structuredOf<PublishTilesetOutput>(result).status).toBe(
         'published'

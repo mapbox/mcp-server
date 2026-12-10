@@ -42,6 +42,12 @@ export const PublishTilesetOutputSchema = z.object({
       "True when it couldn't be checked whether a publish is already running"
     ),
   job_id: z.string().optional().describe('The submitted publish job'),
+  workbench_url: z
+    .string()
+    .optional()
+    .describe(
+      'The tileset in Data Workbench, where the user can preview it before publishing'
+    ),
   job: JobSchema.optional()
 });
 

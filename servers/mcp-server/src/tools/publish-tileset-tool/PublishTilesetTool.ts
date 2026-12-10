@@ -25,7 +25,6 @@ import {
   noTileset,
   tilesetsErrorMessage,
   tilesetsUrl,
-  workbenchHint,
   workbenchUrl
 } from '../shared/tilesets.js';
 import { BILLING, COST_NOTE } from '../shared/tilesetPricing.js';
@@ -198,13 +197,20 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       quote_id: quote.id,
       message: quote.message,
       running_job_id: running === 'unknown' ? undefined : running.id,
-      running_job_unknown: running === 'unknown' || undefined
+      running_job_unknown: running === 'unknown' || undefined,
+      workbench_url: workbenchUrl(call.tileset)
     };
     const name = `\`${call.tileset}\``;
+    const url = workbenchUrl(call.tileset);
+    const preview =
+      url &&
+      `see how the tileset will look before publishing in Data Workbench: ${url}`;
     switch (
       await confirmInApp(
         this.activeServer,
-        `${cost(call.tileset)}\n\n${BILLING}`,
+        [cost(call.tileset), BILLING, preview && `You can ${preview}`]
+          .filter(Boolean)
+          .join('\n\n'),
         'Publish and pay this cost'
       )
     ) {
@@ -222,7 +228,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
         return result(
           output,
           `${cost(name)} Nothing was published. ${COST_NOTE} Tell the user the cost; only once they agree, ` +
-            `call again with quote_id "${quote.id}".${previewHint(call.tileset)}`
+            `call again with quote_id "${quote.id}".${preview ? ` The user can ${preview}` : ''}`
         );
     }
   }
@@ -322,18 +328,16 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     return {
       ...result(
         { ...submitted, status: publishStatus(job), job },
-        `${describeJob(job)}${workbenchHint(call.tileset)}`
+        `${describeJob(job)}${openHint(call.tileset)}`
       ),
       isError: job.stage === 'failed'
     };
   }
 }
 
-function previewHint(tileset: string): string {
+function openHint(tileset: string): string {
   const url = workbenchUrl(tileset);
-  return url
-    ? ` The user can see how the tileset will look before publishing in Data Workbench: ${url}`
-    : '';
+  return url ? ` It's also in Data Workbench: ${url}` : '';
 }
 
 function quoteFailed(name: string, reason: string): CallToolResult {

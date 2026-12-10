@@ -120,12 +120,14 @@ export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
         )
       };
     }
-    const current = response.ok
-      ? ((await response.json()) as { recipe: Recipe }).recipe
-      : { version: 1, layers: {} };
+    const current = (response.ok
+      ? ((await response.json()) as { recipe?: Recipe } | null)?.recipe
+      : undefined) ?? { version: 1, layers: {} };
     const layers = (current.layers ?? {}) as Record<string, unknown>;
     const newLayers = added.layers as Record<string, unknown>;
-    const taken = Object.keys(newLayers).filter((name) => name in layers);
+    const taken = Object.keys(newLayers).filter((name) =>
+      Object.hasOwn(layers, name)
+    );
     if (taken.length > 0) {
       return {
         error: errorResult(

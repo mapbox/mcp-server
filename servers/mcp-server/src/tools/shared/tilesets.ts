@@ -100,7 +100,7 @@ export const TilesetSummarySchema = z.object({
     .string()
     .optional()
     .describe(
-      'Where the user previews, edits and publishes it in Data Workbench; share it rather than describing changes'
+      'The tileset in Data Workbench, where the user can preview, edit and publish it'
     ),
   published_version: z
     .string()
@@ -124,7 +124,8 @@ export function toTilesetSummary(tileset: ApiTileset): TilesetSummary {
     type: tileset.type,
     visibility: tileset.visibility,
     modified: tileset.modified,
-    workbench_url: workbenchUrl(tileset.tilesetId),
+    workbench_url:
+      tileset.type === 'vector' ? workbenchUrl(tileset.tilesetId) : undefined,
     published_version: published,
     unpublished_changes: preview !== undefined && preview !== published
   };
@@ -141,5 +142,6 @@ export function describeTileset(tileset: TilesetSummary): string {
   ]
     .filter(Boolean)
     .join(', ');
-  return `${tileset.id}${name} (${state})`;
+  const link = tileset.workbench_url ? `: ${tileset.workbench_url}` : '';
+  return `${tileset.id}${name} (${state})${link}`;
 }

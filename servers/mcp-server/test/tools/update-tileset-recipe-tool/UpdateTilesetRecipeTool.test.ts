@@ -96,6 +96,25 @@ describe('UpdateTilesetRecipeTool', () => {
       expect(calls()).toEqual([`GET ${TILESET}/recipe`]);
     });
 
+    it('treats a name like constructor as free, and a tileset with no recipe as empty', async () => {
+      const { httpRequest, mockHttpRequest } = routes({
+        [`GET ${TILESET}/recipe`]: { status: 200, body: { recipe: null } },
+        [PUT]: { status: 200, body: { recipe: {}, version: 'v2' } }
+      });
+      const result = await new UpdateTilesetRecipeTool({ httpRequest }).run(
+        {
+          tileset: 'trees',
+          add: true,
+          layers: [{ datasource: 'parks', layer: 'constructor' }]
+        },
+        withToken
+      );
+      expect(result.isError).toBe(false);
+      expect(
+        Object.keys(JSON.parse(mockHttpRequest.mock.calls[1][1].body).layers)
+      ).toEqual(['constructor']);
+    });
+
     it('only works with layers', async () => {
       const { httpRequest, mockHttpRequest } = routes({});
       const result = await new UpdateTilesetRecipeTool({ httpRequest }).run(

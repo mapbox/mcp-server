@@ -44,7 +44,7 @@ describe('ListTilesetsTool', () => {
       next_start: 'abc'
     });
     expect(textOf(result)).toContain(
-      'penny.trees "Trees" (vector, private, published, unpublished changes)'
+      'penny.trees "Trees" (vector, private, published, unpublished changes): https://console.mapbox.com/data-workbench/penny.trees/edit'
     );
     expect(
       new URL(mockHttpRequest.mock.calls[0][0]).searchParams.get('limit')
