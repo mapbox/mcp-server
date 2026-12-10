@@ -114,7 +114,7 @@ describe('PublishTilesetTool', () => {
       version: 'v2'
     });
     expect(textOf(result)).toContain(
-      'Published `penny.trees`: maps now show version v2. It used 12.1 CU.'
+      'Published `penny.trees`: maps now show version v2. It used 12.1 CU. To see it, call render_map_tool'
     );
   });
 

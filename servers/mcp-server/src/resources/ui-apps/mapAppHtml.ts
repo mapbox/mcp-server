@@ -836,18 +836,29 @@ ${MAP_APP_TOOLS_JS}
   // Shared by render() (full rebuild) and mergeAdditionalPayload() (adds
   // on top of what's already drawn, for self-fetched layers that resolve
   // after the initial render).
+  // A tileset's layers share one vector source.
+  function sourceIdOf(layer) {
+    return layer.tileset ? 'tileset:' + layer.tileset : layer.id;
+  }
+
+  function addSourceOf(layer) {
+    var id = sourceIdOf(layer);
+    if (map.getSource(id)) return;
+    map.addSource(id, layer.tileset
+      ? { type: 'vector', url: 'mapbox://' + layer.tileset }
+      : { type: 'geojson', data: layer.data });
+    trackedSourceIds.push(id);
+  }
+
   function addOneLayer(layer, bbox) {
-    if (!layer || !layer.id || !layer.data) return;
-    map.addSource(layer.id, { type: 'geojson', data: layer.data });
-    trackedSourceIds.push(layer.id);
+    if (!layer || !layer.id || !(layer.data || layer.tileset)) return;
+    addSourceOf(layer);
     map.addLayer(layerDefinition(layer));
     trackedLayerIds.push(layer.id);
-    drawnLayers.push({
-      id: layer.id, type: layer.type, data: layer.data,
-      paint: layer.paint, layout: layer.layout, slot: layer.slot
-    });
+    drawnLayers.push(layer);
 
     var feature = layer.data;
+    if (!feature) return;
     if (feature.type === 'FeatureCollection' && Array.isArray(feature.features)) {
       feature.features.forEach(function(f) {
         if (f && f.geometry) bbox.extend(f.geometry.coordinates);
@@ -861,8 +872,10 @@ ${MAP_APP_TOOLS_JS}
     var def = {
       id: layer.id,
       type: layer.type,
-      source: layer.id
+      source: sourceIdOf(layer)
     };
+    if (layer.tileset) def['source-layer'] = layer.sourceLayer;
+    if (layer.filter) def.filter = layer.filter;
     if (layer.paint) def.paint = layer.paint;
     if (layer.layout) def.layout = layer.layout;
     if (layer.slot) def.slot = layer.slot;
@@ -933,9 +946,7 @@ ${MAP_APP_TOOLS_JS}
   function restoreOverlays() {
     applyBaseMapConfig(currentBaseMapConfig);
     drawnLayers.forEach(function(layer) {
-      if (!map.getSource(layer.id)) {
-        map.addSource(layer.id, { type: 'geojson', data: layer.data });
-      }
+      addSourceOf(layer);
       if (!map.getLayer(layer.id)) map.addLayer(layerDefinition(layer));
     });
     if (trafficOn) addTrafficLayer();
@@ -1239,6 +1250,27 @@ ${MAP_APP_TOOLS_JS}
     return id + '-' + n;
   }
 
+  // A tileset's extent is only known once GL JS has read its TileJSON.
+  function fitToTilesetsWhenKnown(layers) {
+    var pending = {};
+    layers.forEach(function(layer) {
+      if (layer && layer.tileset) pending[sourceIdOf(layer)] = true;
+    });
+    if (Object.keys(pending).length === 0) return;
+    var bbox = bboxAccumulator();
+    function onSourceData(e) {
+      if (!pending[e.sourceId] || e.sourceDataType !== 'metadata') return;
+      delete pending[e.sourceId];
+      var b = map.getSource(e.sourceId).bounds;
+      if (b) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
+      if (Object.keys(pending).length > 0) return;
+      map.off('sourcedata', onSourceData);
+      var bounds = bbox.bounds();
+      if (bounds) fitToBounds(bounds);
+    }
+    map.on('sourcedata', onSourceData);
+  }
+
   function mergeAdditionalPayload(payload) {
     if (!map) return;
     var bbox = bboxAccumulator();
@@ -1325,6 +1357,7 @@ ${MAP_APP_TOOLS_JS}
     } else {
       var bounds = bbox.bounds();
       if (bounds) fitToBounds(bounds);
+      else fitToTilesetsWhenKnown(layers);
     }
 
     // Deferred large-geometry fetch.

@@ -189,6 +189,43 @@ describe('RenderMapTool', () => {
     expect(result.isError).toBe(true);
   });
 
+  it('renders a layer of a published tileset', async () => {
+    const tool = new RenderMapTool({ httpRequest: vi.fn() });
+    const result = await tool.run({
+      layers: [
+        {
+          id: 'oaks',
+          type: 'circle',
+          tileset: 'penny.trees',
+          sourceLayer: 'trees'
+        }
+      ]
+    });
+    expect(result.isError).toBe(false);
+    expect(
+      (result.structuredContent as { layer_count: number }).layer_count
+    ).toBe(1);
+  });
+
+  it.each([
+    [
+      'both data and a tileset',
+      {
+        data: { type: 'FeatureCollection', features: [] },
+        tileset: 'penny.trees',
+        sourceLayer: 'trees'
+      }
+    ],
+    ['neither data nor a tileset', {}],
+    ['a tileset without its source layer', { tileset: 'penny.trees' }]
+  ])('rejects a layer with %s', async (_, fields) => {
+    const tool = new RenderMapTool({ httpRequest: vi.fn() });
+    const result = await tool.run({
+      layers: [{ id: 'oaks', type: 'circle', ...fields }]
+    });
+    expect(result.isError).toBe(true);
+  });
+
   it('accepts a payload with only markers (no layers)', async () => {
     const tool = new RenderMapTool({ httpRequest: vi.fn() });
     const result = await tool.run({

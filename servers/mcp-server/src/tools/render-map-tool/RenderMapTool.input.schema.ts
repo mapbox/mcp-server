@@ -12,35 +12,65 @@ import { z } from 'zod';
  * declared as a Zod schema for input validation. The two MUST stay in sync.
  */
 
-const layerSchema = z.object({
-  id: z.string().describe('Unique layer/source id within the payload'),
-  type: z
-    .enum(['fill', 'line', 'circle', 'symbol'])
-    .describe('Mapbox GL layer type'),
-  data: z
-    .unknown()
-    .describe(
-      'GeoJSON Feature or FeatureCollection. Geometry must be one of: Point, LineString, Polygon, MultiPolygon. Coordinates are [longitude, latitude] order.'
-    ),
-  paint: z
-    .record(z.string(), z.unknown())
-    .optional()
-    .describe(
-      'Mapbox Style Spec paint object passed through to addLayer (e.g. { "line-color": "#3b82f6", "line-width": 5 })'
-    ),
-  layout: z
-    .record(z.string(), z.unknown())
-    .optional()
-    .describe(
-      'Mapbox Style Spec layout object (e.g. { "line-join": "round", "line-cap": "round" })'
-    ),
-  slot: z
-    .enum(['bottom', 'middle', 'top'])
-    .optional()
-    .describe(
-      'Placement relative to the base map\'s own layers. "bottom": below all basemap layers. "middle": above land/water but below roads, buildings, and labels — the usual choice for data-viz layers (isochrones, choropleths). "top": above all basemap layers except labels — the usual choice for routes and highlighted features. Omit to render above everything, including labels (prior default behavior).'
-    )
-});
+const layerSchema = z
+  .object({
+    id: z.string().describe('Unique layer/source id within the payload'),
+    type: z
+      .enum(['fill', 'line', 'circle', 'symbol'])
+      .describe('Mapbox GL layer type'),
+    data: z
+      .unknown()
+      .optional()
+      .describe(
+        'GeoJSON Feature or FeatureCollection. Geometry must be one of: Point, LineString, Polygon, MultiPolygon. Coordinates are [longitude, latitude] order. Give this or tileset.'
+      ),
+    tileset: z
+      .string()
+      .regex(/^[a-zA-Z0-9-]{1,32}\.[a-zA-Z0-9_-]{1,32}$/)
+      .optional()
+      .describe(
+        "A published vector tileset to draw instead of data, as account.id, such as one of the user's tilesets. Needs sourceLayer."
+      ),
+    sourceLayer: z
+      .string()
+      .optional()
+      .describe(
+        'The tileset layer to draw: a layer name in its recipe, which get_tileset_tool shows.'
+      ),
+    filter: z
+      .array(z.unknown())
+      .optional()
+      .describe(
+        'Mapbox Style Spec filter expression, e.g. ["==", ["get", "kind"], "park"]'
+      ),
+    paint: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        'Mapbox Style Spec paint object passed through to addLayer (e.g. { "line-color": "#3b82f6", "line-width": 5 })'
+      ),
+    layout: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        'Mapbox Style Spec layout object (e.g. { "line-join": "round", "line-cap": "round" })'
+      ),
+    slot: z
+      .enum(['bottom', 'middle', 'top'])
+      .optional()
+      .describe(
+        'Placement relative to the base map\'s own layers. "bottom": below all basemap layers. "middle": above land/water but below roads, buildings, and labels — the usual choice for data-viz layers (isochrones, choropleths). "top": above all basemap layers except labels — the usual choice for routes and highlighted features. Omit to render above everything, including labels (prior default behavior).'
+      )
+  })
+  .refine(
+    (layer) => (layer.data === undefined) !== (layer.tileset === undefined),
+    {
+      message: 'Give exactly one of data and tileset.'
+    }
+  )
+  .refine((layer) => !layer.tileset || !!layer.sourceLayer, {
+    message: 'A tileset layer needs sourceLayer.'
+  });
 
 const markerSchema = z.object({
   coordinates: z
