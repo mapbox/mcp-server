@@ -8,6 +8,7 @@ import {
   NO_ACCOUNT,
   datasourcesUrl,
   errorResult,
+  errorText,
   failure
 } from '../shared/datasources.js';
 import {
@@ -92,7 +93,7 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
     const summaries: (DatasourceSummary | null)[] = datasources.map(
       ({ id }) => ({ id })
     );
-    let failed: CallToolResult | undefined;
+    let failed: string | undefined;
     let next = 0;
     const worker = async () => {
       while (!failed && next < datasources.length) {
@@ -112,11 +113,13 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
           }
           // Stop reading at the first failure: a rate limit would refuse the rest too.
           if (!detail.ok) {
-            failed = failure(
-              'Reading datasource details',
-              detail,
-              await this.getErrorMessage(detail),
-              'datasources:read'
+            failed = errorText(
+              failure(
+                'Reading datasource details',
+                detail,
+                await this.getErrorMessage(detail),
+                'datasources:read'
+              )
             );
             return;
           }
@@ -128,9 +131,7 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
             empty: !branches.some((b) => b.name === 'main')
           };
         } catch (error) {
-          failed = errorResult(
-            `Reading datasource details failed (${error instanceof Error ? error.message : String(error)}).`
-          );
+          failed = `Reading datasource details failed (${error instanceof Error ? error.message : String(error)}).`;
           return;
         }
       }
@@ -140,13 +141,10 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
       datasources: summaries.filter((s): s is DatasourceSummary => s !== null),
       next_start: nextStart(response.headers.get('link'))
     };
-    const detailsError = failed
-      ? (failed.content[0] as { text: string }).text
-      : undefined;
 
     const listed = output.datasources;
     const unread = listed.filter((d) => d.empty === undefined).length;
-    if (detailsError && unread > 0) output.details_error = detailsError;
+    if (failed && unread > 0) output.details_error = failed;
     const lines = listed.map(
       (d) =>
         `- ${d.id}${d.display_name ? ` "${d.display_name}"` : ''}` +
@@ -163,7 +161,7 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
           ? 'No datasources on this page.'
           : 'This account has no datasources.',
       failed && unread > 0
-        ? `Couldn't read the details of ${unread} datasource${unread === 1 ? '' : 's'}: ${detailsError}`
+        ? `Couldn't read the details of ${unread} datasource${unread === 1 ? '' : 's'}: ${failed}`
         : undefined,
       output.next_start
         ? `More follow: call again with start "${output.next_start}".`

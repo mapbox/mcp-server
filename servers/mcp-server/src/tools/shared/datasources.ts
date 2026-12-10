@@ -28,6 +28,16 @@ export function datasourcesUrl(
 /** The datasource IDs the Datasources API accepts. */
 export const DATASOURCE_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
+export function errorText(result: CallToolResult): string {
+  const block = result.content[0];
+  return block?.type === 'text' ? block.text : '';
+}
+
+/** A message ready to sit inside a sentence. */
+export function trimPeriod(text: string): string {
+  return text.replace(/\.$/, '');
+}
+
 export function errorResult(text: string): CallToolResult {
   return { content: [{ type: 'text', text }], isError: true };
 }
@@ -43,7 +53,6 @@ export function retryHint(response: Response): string {
   return ` Rate limited: try again in ${seconds} s.`;
 }
 
-/** A failed call, with the scope to check when the token was refused. */
 export function failure(
   action: string,
   response: Response,
@@ -54,5 +63,5 @@ export function failure(
     response.status === 401 || response.status === 403
       ? ` This needs an access token with the ${scope} scope.`
       : retryHint(response);
-  return errorResult(`${action} failed: ${message.replace(/\.$/, '')}.${hint}`);
+  return errorResult(`${action} failed: ${trimPeriod(message)}.${hint}`);
 }
