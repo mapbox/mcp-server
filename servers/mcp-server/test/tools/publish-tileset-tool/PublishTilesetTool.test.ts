@@ -352,6 +352,83 @@ describe('PublishTilesetTool', () => {
     expect(textOf(result)).toContain('Nothing was published; call again');
   });
 
+  describe('where the app can ask the user', () => {
+    function appAsking(reply: () => Promise<unknown>) {
+      const elicitInput = vi.fn(reply);
+      return {
+        elicitInput,
+        server: {
+          server: {
+            getClientCapabilities: () => ({ elicitation: {} }),
+            elicitInput,
+            sendLoggingMessage: vi.fn()
+          },
+          registerTool: vi.fn()
+        } as unknown as Parameters<PublishTilesetTool['installTo']>[0]
+      };
+    }
+
+    it('publishes in one call once the user agrees to the cost', async () => {
+      const { tool: t, calls } = tool({
+        [QUOTE]: ready,
+        [PUBLISH]: {
+          status: 202,
+          body: { message: 'Processing', jobId: 'job1' }
+        },
+        [JOB]: { status: 200, body: apiJob('success') }
+      });
+      const app = appAsking(async () => ({
+        action: 'accept',
+        content: { publish: true }
+      }));
+      t.installTo(app.server);
+
+      const result = await t.run({ tileset: 'trees' }, withToken);
+
+      expect(app.elicitInput.mock.calls[0][0]).toMatchObject({
+        message: expect.stringContaining('estimated at 12.5 CU')
+      });
+      expect(app.elicitInput.mock.calls[0][0].message).toContain(
+        'https://www.mapbox.com/pricing#data'
+      );
+      expect(calls()).toContain(PUBLISH);
+      expect(structuredOf<PublishTilesetOutput>(result).status).toBe(
+        'published'
+      );
+    });
+
+    it.each([
+      [
+        'declines',
+        Promise.resolve({ action: 'accept', content: { publish: false } })
+      ],
+      ['cancels', async () => ({ action: 'cancel' })],
+      [
+        "can't be asked",
+        async () => {
+          throw new Error('elicitation failed');
+        }
+      ]
+    ])('publishes nothing when the user %s', async (_, reply) => {
+      const { tool: t, calls } = tool({ [QUOTE]: ready });
+      t.installTo(appAsking(reply).server);
+
+      const result = await t.run({ tileset: 'trees' }, withToken);
+
+      expect(calls()).not.toContain(PUBLISH);
+      expect(structuredOf<PublishTilesetOutput>(result).status).toBe(
+        'declined'
+      );
+    });
+  });
+
+  it('gives the pricing page with a quote', async () => {
+    const { tool: t } = tool({ [QUOTE]: ready });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(textOf(result)).toContain('billed for each day it is hosted');
+    expect(textOf(result)).toContain('https://www.mapbox.com/pricing#data');
+  });
+
   it('rejects a malformed quote_id', async () => {
     const { tool: t, mockHttpRequest } = tool({});
     const result = await t.run(

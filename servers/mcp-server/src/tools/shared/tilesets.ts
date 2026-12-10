@@ -7,6 +7,11 @@ import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import { getUserNameFromToken } from '../../utils/jwtUtils.js';
 import { errorResult, trimPeriod } from './apiResults.js';
 
+export const PRICING_URL = 'https://www.mapbox.com/pricing#data';
+export const COST_NOTE =
+  'A publish is billed per CU and per MB of data processed, beyond free monthly allowances, and a published ' +
+  `tileset is also billed for each day it is hosted, until it is deleted. Rates: ${PRICING_URL}`;
+
 export const LIST_SCOPE = 'tilesets:list';
 export const READ_SCOPES = 'tilesets:read and datasources:read';
 export const WRITE_SCOPES = 'tilesets:write and datasources:read';

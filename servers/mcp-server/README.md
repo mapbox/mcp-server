@@ -605,10 +605,11 @@ Turn the user's datasources into vector tilesets that maps and styles draw, with
 - `get_tileset_tool` describes one: its recipe, the version maps show, and its latest publish job.
 - `create_tileset_tool` creates a tileset from datasources, one layer each with optional zoom range, or from a full MTS recipe. Its layers follow the datasources' `main` branch, so a later publish picks up their changes.
 - `update_tileset_recipe_tool` replaces a tileset's recipe.
-- `publish_tileset_tool` publishes a tileset. Publishing is billed in processing units (CU), so it takes two calls: the first returns a quote and publishes nothing, and the second, with the quote's `quote_id` once the user agrees, publishes. The API refuses a quote that no longer matches the recipe or data. The tool then waits for the job until `wait_seconds` (default 20, at most 45).
+- `publish_tileset_tool` publishes a tileset. Publishing is billed, so the user agrees to a quote first. Where the client supports elicitation, the tool shows the quote and publishes once the user accepts it. Otherwise it takes two calls: the first returns the quote and publishes nothing, and the second, with the quote's `quote_id` once the user agrees, publishes. The API refuses a quote that no longer matches the recipe or data. The tool then waits for the job until `wait_seconds` (default 20, at most 45). A quote is in processing units (CU); a publish is also billed per MB processed, and a published tileset for each day it is hosted ([pricing](https://www.mapbox.com/pricing#data)).
 - `get_tileset_job_tool` checks on a publish job that was still running.
+- `delete_tileset_tool` deletes a tileset, which stops its hosting charge.
 
-**Requirements**: listing needs `tilesets:list`. Reading a tileset or job, and quoting, need `tilesets:read` and `datasources:read`. Creating, changing the recipe and publishing need `tilesets:write` and `datasources:read`.
+**Requirements**: listing needs `tilesets:list`. Reading a tileset or job, and quoting, need `tilesets:read` and `datasources:read`. Creating, changing the recipe, publishing and deleting need `tilesets:write` and `datasources:read`.
 
 **Example Usage**: "Make a tileset from my stores datasource and publish it."
 

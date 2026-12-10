@@ -19,6 +19,7 @@ import {
   type Sleep
 } from '../shared/callBudget.js';
 import {
+  COST_NOTE,
   READ_SCOPES,
   WRITE_SCOPES,
   fullTilesetId,
@@ -57,6 +58,8 @@ const MIN_PLANNING_WAIT_MS = 500;
 
 type RunningJob = { id?: string } | 'unknown';
 
+type Confirmation = 'confirmed' | 'declined' | 'not-asked';
+
 interface Call {
   tileset: string;
   accessToken: string;
@@ -70,10 +73,11 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
   name = 'publish_tileset_tool';
   description =
     'Publishes a tileset, tiling its recipe so maps show its current datasources. Publishing is billed to the ' +
-    "user's account in processing units (CU), so it takes two calls: without quote_id it returns the estimated " +
-    'CU and a quote_id and publishes nothing; tell the user the cost, and only once they agree, call again ' +
-    'with that quote_id. The job runs in the background: the tool waits up to wait_seconds, then returns its ' +
-    'status; check on it later with get_tileset_job_tool.';
+    "user's account, so the user must agree to the estimated cost first. Without quote_id the tool quotes the " +
+    'cost in processing units (CU); where the app can ask the user directly, it does and publishes if they ' +
+    'agree. Otherwise it publishes nothing and returns a quote_id: tell the user the cost, and only once they ' +
+    `agree, call again with that quote_id. ${COST_NOTE} The job runs in the background: the tool waits up to ` +
+    'wait_seconds, then returns its status; check on it later with get_tileset_job_tool.';
   annotations = {
     title: 'Publish Tileset',
     readOnlyHint: false,
@@ -108,7 +112,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     const call = { tileset, accessToken, started: Date.now() };
     return input.quote_id
       ? this.publish(call, input.quote_id, input.wait_seconds)
-      : this.quote(call);
+      : this.quote(call, input.wait_seconds);
   }
 
   private request(call: Call, path: string, init: TracedRequestInit = {}) {
@@ -118,7 +122,10 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     });
   }
 
-  private async quote(call: Call): Promise<CallToolResult> {
+  private async quote(
+    call: Call,
+    waitSeconds: number
+  ): Promise<CallToolResult> {
     const name = `\`${call.tileset}\``;
     const retryLater = (why: string) =>
       result(
@@ -149,7 +156,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       }
       const { status, cu, id, message } = quote;
       if (status === 'ready' && typeof cu === 'number' && id) {
-        return this.quoted(call, { cu, id, message });
+        return this.quoted(call, { cu, id, message }, waitSeconds);
       }
       if (status === 'no_work') {
         return result(
@@ -173,29 +180,88 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     }
   }
 
-  private async quoted(call: Call, quote: ReadyQuote): Promise<CallToolResult> {
-    const name = `\`${call.tileset}\``;
+  private async quoted(
+    call: Call,
+    quote: ReadyQuote,
+    waitSeconds: number
+  ): Promise<CallToolResult> {
     const running = await this.runningJob(call);
-    const note = quote.message ? ` ${trimPeriod(quote.message)}.` : '';
-    const warning =
-      running === 'unknown'
+    const cost = (name: string) =>
+      `Publishing ${name} is estimated at ${quote.cu} CU, billed to the account.` +
+      (quote.message ? ` ${trimPeriod(quote.message)}.` : '') +
+      (running === 'unknown'
         ? ` It couldn't be checked whether a publish of ${name} is already running; check with get_tileset_tool before the user agrees.`
         : running.id
           ? ` A publish of ${name} is already running (job ${running.id}); publishing again is billed again.`
-          : '';
-    return result(
-      {
-        tileset: call.tileset,
-        status: 'quoted',
-        cu: quote.cu,
-        quote_id: quote.id,
-        message: quote.message,
-        running_job_id: running === 'unknown' ? undefined : running.id,
-        running_job_unknown: running === 'unknown' || undefined
-      },
-      `Publishing ${name} is estimated at ${quote.cu} CU, billed to the account.${note}${warning} Nothing ` +
-        `was published. Tell the user the cost; only once they agree, call again with quote_id "${quote.id}".`
-    );
+          : '');
+    const output: PublishTilesetOutput = {
+      tileset: call.tileset,
+      status: 'quoted',
+      cu: quote.cu,
+      quote_id: quote.id,
+      message: quote.message,
+      running_job_id: running === 'unknown' ? undefined : running.id,
+      running_job_unknown: running === 'unknown' || undefined
+    };
+    const name = `\`${call.tileset}\``;
+    switch (
+      await this.confirmWithUser(`${cost(call.tileset)}\n\n${COST_NOTE}`)
+    ) {
+      case 'confirmed':
+        // Asking the user can take most of the call's time budget, so the publish starts a new one.
+        return this.publish(
+          { ...call, started: Date.now() },
+          quote.id,
+          waitSeconds
+        );
+      case 'declined':
+        return result(
+          { ...output, status: 'declined', quote_id: undefined },
+          `The user declined publishing ${name}; nothing was published.`
+        );
+      case 'not-asked':
+        return result(
+          output,
+          `${cost(name)} Nothing was published. ${COST_NOTE} Tell the user the cost; only once they agree, ` +
+            `call again with quote_id "${quote.id}".`
+        );
+    }
+  }
+
+  /**
+   * Where the client supports elicitation, the user confirms the cost in the app rather than through the
+   * model. A prompt that fails counts as declined, so nothing is billed that the user didn't see.
+   */
+  private async confirmWithUser(message: string): Promise<Confirmation> {
+    const server = this.activeServer;
+    if (
+      !server ||
+      server.server.getClientCapabilities?.()?.elicitation === undefined
+    ) {
+      return 'not-asked';
+    }
+    try {
+      const reply = await server.server.elicitInput({
+        mode: 'form',
+        message,
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            publish: {
+              type: 'boolean',
+              title: 'Publish and pay this cost',
+              default: false
+            }
+          },
+          required: ['publish']
+        }
+      });
+      return reply.action === 'accept' && reply.content?.publish === true
+        ? 'confirmed'
+        : 'declined';
+    } catch {
+      return 'declined';
+    }
   }
 
   private async runningJob(call: Call): Promise<RunningJob> {

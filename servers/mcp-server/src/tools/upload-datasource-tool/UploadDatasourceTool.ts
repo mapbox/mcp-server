@@ -64,7 +64,8 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     'the upload produced, and any features that were dropped or changed on the way in. Tell the user about ' +
     'dropped features. If ingestion is still running, check on it later with get_datasource_upload_tool. ' +
     "If a result says it's unknown whether an upload went through, follow it: appending the same data again " +
-    'could add the features twice.';
+    'could add the features twice. Tilesets built from the datasource keep showing the old data until they are ' +
+    'published again with publish_tileset_tool.';
   annotations = {
     title: 'Upload Datasource',
     readOnlyHint: false,
