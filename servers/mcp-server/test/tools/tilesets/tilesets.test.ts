@@ -57,6 +57,12 @@ describe('tilesets helpers', () => {
     expect(resolveRecipe('penny.trees', { recipe })).toEqual({ recipe });
   });
 
+  it('rejects a layer whose minzoom is above its maxzoom', () => {
+    expect(
+      RecipeLayersSchema.safeParse([{ datasource: 'a', minzoom: 12 }]).success
+    ).toBe(false);
+  });
+
   it('rejects two layers with the same name', () => {
     expect(
       RecipeLayersSchema.safeParse([{ datasource: 'a' }, { datasource: 'a' }])

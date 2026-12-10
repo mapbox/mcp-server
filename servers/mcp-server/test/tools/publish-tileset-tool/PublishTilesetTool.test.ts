@@ -225,7 +225,9 @@ describe('PublishTilesetTool', () => {
           withToken
         )
       )
-    ).toContain('Publishing `penny.trees` failed: 503');
+    ).toContain(
+      "Nothing was published: `penny.trees` couldn't be published right now"
+    );
   });
 
   it('reports a submitted job, not an error, when reading it fails', async () => {
@@ -336,19 +338,43 @@ describe('PublishTilesetTool', () => {
     expect(sleep).toHaveBeenCalledWith(500);
   });
 
-  it('asks to quote again after an unexpected quote', async () => {
-    const { tool: t } = tool({
-      [QUOTE]: { status: 200, body: { status: 'weird' } }
-    });
+  it.each([
+    ['an unexpected quote', { status: 'weird' }],
+    ['an empty quote', null]
+  ])('reports %s as an error that is safe to retry', async (_, body) => {
+    const { tool: t } = tool({ [QUOTE]: { status: 200, body } });
     const result = await t.run({ tileset: 'trees' }, withToken);
-    expect(structuredOf<PublishTilesetOutput>(result).status).toBe('planning');
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('Nothing was published; call again');
+  });
+
+  it('ignores a non-numeric retry_after_ms', async () => {
+    const { tool: t, sleep } = tool({
+      [QUOTE]: [
+        { status: 202, body: { status: 'planning', retry_after_ms: 'soon' } },
+        ready
+      ]
+    });
+    await t.run({ tileset: 'trees' }, withToken);
+    expect(sleep).toHaveBeenCalledWith(500);
+  });
+
+  it('treats a null or empty job id from an accepted publish as an unknown outcome', async () => {
+    for (const body of [null, { jobId: '' }]) {
+      const { tool: t } = tool({ [PUBLISH]: { status: 202, body } });
+      const result = await t.run(
+        { tileset: 'trees', quote_id: QUOTE_ID },
+        withToken
+      );
+      expect(textOf(result)).toContain("It's unknown whether publishing");
+    }
   });
 
   it('asks to quote again after a dropped quote request', async () => {
     const { tool: t, mockHttpRequest } = tool({});
     mockHttpRequest.mockRejectedValueOnce(new Error('socket hang up'));
     const result = await t.run({ tileset: 'trees' }, withToken);
-    expect(result.isError).toBe(false);
+    expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('Nothing was published; call again');
   });
 
@@ -379,7 +405,7 @@ describe('PublishTilesetTool', () => {
       });
       const app = appAsking(async () => ({
         action: 'accept',
-        content: { publish: true }
+        content: { confirm: true }
       }));
       t.installTo(app.server);
 
@@ -397,15 +423,9 @@ describe('PublishTilesetTool', () => {
     it.each([
       [
         'declines',
-        async () => ({ action: 'accept', content: { publish: false } })
+        async () => ({ action: 'accept', content: { confirm: false } })
       ],
-      ['cancels', async () => ({ action: 'cancel' })],
-      [
-        "can't be asked",
-        async () => {
-          throw new Error('elicitation failed');
-        }
-      ]
+      ['cancels', async () => ({ action: 'cancel' })]
     ])('publishes nothing when the user %s', async (_, reply) => {
       const { tool: t, calls } = tool({ [QUOTE]: ready });
       t.installTo(appAsking(reply).server);
@@ -415,6 +435,50 @@ describe('PublishTilesetTool', () => {
       expect(calls()).not.toContain(PUBLISH);
       expect(structuredOf<PublishTilesetOutput>(result).status).toBe(
         'declined'
+      );
+    });
+
+    it('falls back to asking in chat when the prompt fails', async () => {
+      const { tool: t, calls } = tool({ [QUOTE]: ready });
+      t.installTo(
+        appAsking(async () => {
+          throw new Error('elicitation failed');
+        }).server
+      );
+
+      const result = await t.run({ tileset: 'trees' }, withToken);
+
+      expect(calls()).not.toContain(PUBLISH);
+      expect(structuredOf<PublishTilesetOutput>(result)).toMatchObject({
+        status: 'quoted',
+        quote_id: QUOTE_ID
+      });
+    });
+
+    it("doesn't wait on the job after the user confirms", async () => {
+      const { tool: t, sleep } = tool({
+        [QUOTE]: ready,
+        [PUBLISH]: {
+          status: 202,
+          body: { message: 'Processing', jobId: 'job1' }
+        },
+        [JOB]: { status: 200, body: apiJob('queued') }
+      });
+      t.installTo(
+        appAsking(async () => ({
+          action: 'accept',
+          content: { confirm: true }
+        })).server
+      );
+
+      const result = await t.run(
+        { tileset: 'trees', wait_seconds: 30 },
+        withToken
+      );
+
+      expect(sleep).not.toHaveBeenCalled();
+      expect(structuredOf<PublishTilesetOutput>(result).status).toBe(
+        'publishing'
       );
     });
   });

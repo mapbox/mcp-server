@@ -16,7 +16,36 @@ describe('DeleteTilesetTool', () => {
       withToken
     );
     expect(calls()).toEqual([`DELETE ${TILESET}`]);
-    expect(result.structuredContent).toEqual({ deleted: 'penny.trees' });
+    expect(result.structuredContent).toEqual({
+      tileset: 'penny.trees',
+      deleted: true
+    });
+  });
+
+  it('deletes nothing when the user declines in the app', async () => {
+    const { httpRequest, calls } = routes({
+      [`DELETE ${TILESET}`]: { status: 204 }
+    });
+    const tool = new DeleteTilesetTool({ httpRequest });
+    tool.installTo({
+      server: {
+        getClientCapabilities: () => ({ elicitation: {} }),
+        elicitInput: async () => ({
+          action: 'accept',
+          content: { confirm: false }
+        }),
+        sendLoggingMessage: () => {}
+      },
+      registerTool: () => {}
+    } as unknown as Parameters<DeleteTilesetTool['installTo']>[0]);
+
+    const result = await tool.run({ tileset: 'trees' }, withToken);
+
+    expect(calls()).toEqual([]);
+    expect(result.structuredContent).toEqual({
+      tileset: 'penny.trees',
+      deleted: false
+    });
   });
 
   it('says when there is no such tileset', async () => {
