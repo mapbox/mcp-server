@@ -28,6 +28,8 @@
 
 - **Smaller tool results (#360).** Tools that put JSON in their text result (`directions_tool`, `map_matching_tool`, `matrix_tool`, `reverse_geocode_tool` and `category_search_tool` with `format: "json"`, `category_list_tool`, and the geometry from `union_tool`, `intersect_tool`, `difference_tool` and `convex_tool`) now send it without indentation. Same content, fewer tokens: about 23% less for a default `directions_tool` call, 45% for a 5x5 `matrix_tool` and 58% for a `map_matching_tool` trace. Measurements and next steps are in #359.
 
+- **Tilesets from datasources (#TBD).** Six tools on the Tilesets API v2: `list_tilesets_tool`, `get_tileset_tool`, `create_tileset_tool` (layers from datasources, or a full MTS recipe), `update_tileset_recipe_tool`, `publish_tileset_tool` and `get_tileset_job_tool`. Publishing is billed, so `publish_tileset_tool` first returns a quote in CU and publishes only when called again with that quote's id, which the API checks still matches the recipe and data. If it's unknown whether a publish request went through, the tool says to check the latest job before publishing again.
+
 ### Bug Fixes
 
 - **No retrying POSTs unless marked safe (#366).** The HTTP pipeline retried every 5xx and 429, so a POST that took effect before failing could run again, such as a second copy of an appended upload. Retrying a 429 within the rate limit's window also resent the body, up to 300 MB for an upload, only to be refused again. A POST is now retried only when its caller marks it `retrySafe`, as the feedback and report tools do, since they send a client-chosen id, and the spatial query does, since it only reads. GET, HEAD, OPTIONS, PUT and DELETE are retried as before.

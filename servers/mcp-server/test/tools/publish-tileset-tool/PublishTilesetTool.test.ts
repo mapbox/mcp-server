@@ -1,0 +1,186 @@
+// Copyright (c) Mapbox, Inc.
+// Licensed under the MIT License.
+
+import { describe, it, expect, vi } from 'vitest';
+import { PublishTilesetTool } from '../../../src/tools/publish-tileset-tool/PublishTilesetTool.js';
+import type { PublishTilesetOutput } from '../../../src/tools/publish-tileset-tool/PublishTilesetTool.output.schema.js';
+import { structuredOf, textOf } from '../../utils/resultTestUtils.js';
+import {
+  TILESET,
+  apiJob,
+  routes,
+  withToken
+} from '../tilesets/tilesetRoutes.js';
+
+const QUOTE = `POST ${TILESET}/quote`;
+const PUBLISH = `POST ${TILESET}/publish`;
+const JOB = `GET ${TILESET}/jobs/job1`;
+const QUOTE_ID = 'a'.repeat(64);
+const ready = {
+  status: 200,
+  body: { status: 'ready', cu: 12.5, id: QUOTE_ID }
+};
+
+function tool(table: Parameters<typeof routes>[0]) {
+  const api = routes(table);
+  const sleep = vi.fn(async () => {});
+  return {
+    ...api,
+    sleep,
+    tool: new PublishTilesetTool({ httpRequest: api.httpRequest, sleep })
+  };
+}
+
+describe('PublishTilesetTool', () => {
+  it('only quotes without a quote_id, and asks for the user to agree', async () => {
+    const { tool: t, calls, mockHttpRequest } = tool({ [QUOTE]: ready });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(calls()).toEqual([QUOTE]);
+    expect(mockHttpRequest.mock.calls[0][1].retrySafe).toBe(true);
+    expect(structuredOf<PublishTilesetOutput>(result)).toEqual({
+      tileset: 'penny.trees',
+      status: 'quoted',
+      cu: 12.5,
+      quote_id: QUOTE_ID
+    });
+    expect(textOf(result)).toContain('estimated at 12.5 CU');
+    expect(textOf(result)).toContain('only once they agree');
+  });
+
+  it('waits out quote planning within the call', async () => {
+    const { tool: t, sleep } = tool({
+      [QUOTE]: [
+        { status: 202, body: { status: 'planning', retry_after_ms: 2000 } },
+        ready
+      ]
+    });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(sleep).toHaveBeenCalledWith(2000);
+    expect(structuredOf<PublishTilesetOutput>(result).status).toBe('quoted');
+  });
+
+  it('returns planning when the quote would outlast the call', async () => {
+    const { tool: t, sleep } = tool({
+      [QUOTE]: {
+        status: 202,
+        body: { status: 'planning', retry_after_ms: 60_000 }
+      }
+    });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(structuredOf<PublishTilesetOutput>(result).status).toBe('planning');
+  });
+
+  it('says when maps already show the recipe', async () => {
+    const { tool: t } = tool({
+      [QUOTE]: {
+        status: 200,
+        body: { status: 'no_work', cu: 0, message: 'nothing' }
+      }
+    });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(structuredOf<PublishTilesetOutput>(result).status).toBe('no_work');
+  });
+
+  it('publishes with the quote and waits for the job', async () => {
+    const {
+      tool: t,
+      calls,
+      mockHttpRequest
+    } = tool({
+      [PUBLISH]: {
+        status: 202,
+        body: { message: 'Processing', jobId: 'job1' }
+      },
+      [JOB]: [
+        { status: 200, body: apiJob('queued') },
+        { status: 200, body: apiJob('success', { cu: 12.1 }) }
+      ]
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID, wait_seconds: 30 },
+      withToken
+    );
+    expect(calls()).toEqual([PUBLISH, JOB, JOB]);
+    const init = mockHttpRequest.mock.calls[0][1];
+    expect(init.headers['If-Match']).toBe(`"${QUOTE_ID}"`);
+    expect(init.retrySafe).toBeUndefined();
+    expect(result.isError).toBe(false);
+    expect(structuredOf<PublishTilesetOutput>(result).job).toMatchObject({
+      stage: 'success',
+      cu: 12.1,
+      version: 'v2'
+    });
+    expect(textOf(result)).toBe(
+      'Published `penny.trees`: maps now show version v2. It used 12.1 CU.'
+    );
+  });
+
+  it('returns a running job when wait_seconds is 0', async () => {
+    const { tool: t, sleep } = tool({
+      [PUBLISH]: {
+        status: 202,
+        body: { message: 'Processing', jobId: 'job1' }
+      },
+      [JOB]: { status: 200, body: apiJob('processing') }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID, wait_seconds: 0 },
+      withToken
+    );
+    expect(sleep).not.toHaveBeenCalled();
+    expect(textOf(result)).toContain('get_tileset_job_tool and job_id job1');
+  });
+
+  it('reports a failed job as an error', async () => {
+    const { tool: t } = tool({
+      [PUBLISH]: {
+        status: 202,
+        body: { message: 'Processing', jobId: 'job1' }
+      },
+      [JOB]: {
+        status: 200,
+        body: apiJob('failed', { errors: ['source too large'] })
+      }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('failed: source too large');
+  });
+
+  it('publishes nothing on a stale quote', async () => {
+    const { tool: t } = tool({
+      [PUBLISH]: { status: 412, body: { message: 'stale' } }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('Nothing was published');
+  });
+
+  it("warns against publishing twice when it's unknown whether a publish started", async () => {
+    const { tool: t, mockHttpRequest } = tool({});
+    mockHttpRequest.mockRejectedValueOnce(new Error('socket hang up'));
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(textOf(result)).toContain("It's unknown whether publishing");
+    expect(textOf(result)).toContain('billed twice');
+  });
+
+  it('rejects a malformed quote_id', async () => {
+    const { tool: t, mockHttpRequest } = tool({});
+    const result = await t.run(
+      { tileset: 'trees', quote_id: 'nope' },
+      withToken
+    );
+    expect(result.isError).toBe(true);
+    expect(mockHttpRequest).not.toHaveBeenCalled();
+  });
+});
