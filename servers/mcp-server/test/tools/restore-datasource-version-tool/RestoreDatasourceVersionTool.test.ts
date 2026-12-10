@@ -10,8 +10,8 @@ import {
   setupHttpRequest,
   assertHeadersSent
 } from '../../utils/httpPipelineUtils.js';
-import { RestoreDatasourceTool } from '../../../src/tools/restore-datasource-tool/RestoreDatasourceTool.js';
-import type { RestoreDatasourceOutput } from '../../../src/tools/restore-datasource-tool/RestoreDatasourceTool.output.schema.js';
+import { RestoreDatasourceVersionTool } from '../../../src/tools/restore-datasource-version-tool/RestoreDatasourceVersionTool.js';
+import type { RestoreDatasourceVersionOutput } from '../../../src/tools/restore-datasource-version-tool/RestoreDatasourceVersionTool.output.schema.js';
 import { structuredOf, textOf } from '../../utils/resultTestUtils.js';
 
 const token = `sk.${Buffer.from(JSON.stringify({ u: 'test-user' })).toString('base64')}.sig`;
@@ -65,14 +65,14 @@ function calls(mock: ReturnType<typeof setup>['mockHttpRequest']) {
   );
 }
 
-describe('RestoreDatasourceTool', () => {
+describe('RestoreDatasourceVersionTool', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it('sends custom header', async () => {
     const { httpRequest, mockHttpRequest } = setup();
-    await new RestoreDatasourceTool({ httpRequest }).run(
+    await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', version: '200' },
       withToken
     );
@@ -81,7 +81,7 @@ describe('RestoreDatasourceTool', () => {
 
   it('points main at the version it is given and names the one it replaced', async () => {
     const { httpRequest, mockHttpRequest } = setup();
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+    const result = await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', version: '200' },
       withToken
     );
@@ -92,7 +92,7 @@ describe('RestoreDatasourceTool', () => {
     const [, init] = mockHttpRequest.mock.calls[1];
     expect(JSON.parse(init.body as string)).toEqual({ version: '200' });
     expect(result.isError).toBeFalsy();
-    expect(structuredOf<RestoreDatasourceOutput>(result)).toEqual({
+    expect(structuredOf<RestoreDatasourceVersionOutput>(result)).toEqual({
       datasource: 'trails',
       version: '200',
       replaced_version: '300'
@@ -104,14 +104,14 @@ describe('RestoreDatasourceTool', () => {
 
   it('does nothing when the datasource already serves that version', async () => {
     const { httpRequest, mockHttpRequest } = setup();
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+    const result = await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', version: '300' },
       withToken
     );
     expect(calls(mockHttpRequest)).toEqual([`GET ${BASE}`]);
     expect(result.isError).toBeFalsy();
     expect(textOf(result)).toBe('`trails` already serves version 300.');
-    expect(structuredOf<RestoreDatasourceOutput>(result)).toEqual({
+    expect(structuredOf<RestoreDatasourceVersionOutput>(result)).toEqual({
       datasource: 'trails',
       version: '300',
       replaced_version: '300'
@@ -125,7 +125,7 @@ describe('RestoreDatasourceTool', () => {
         body: { initial_version: null, branches: [] }
       }
     });
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+    const result = await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', version: '200' },
       withToken
     );
@@ -137,7 +137,7 @@ describe('RestoreDatasourceTool', () => {
     const { httpRequest } = setup({
       [`GET ${BASE}`]: { status: 404, body: { message: 'Not Found' } }
     });
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+    const result = await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', version: '200' },
       withToken
     );
@@ -151,7 +151,7 @@ describe('RestoreDatasourceTool', () => {
         body: { message: 'Version not found' }
       }
     });
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+    const result = await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', version: '150' },
       withToken
     );
@@ -168,7 +168,7 @@ describe('RestoreDatasourceTool', () => {
         body: { message: 'Internal Server Error' }
       }
     });
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+    const result = await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', version: '150' },
       withToken
     );
@@ -185,7 +185,7 @@ describe('RestoreDatasourceTool', () => {
         body: { message: 'Forbidden' }
       }
     });
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+    const result = await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', version: '150' },
       withToken
     );
@@ -197,7 +197,7 @@ describe('RestoreDatasourceTool', () => {
     ['is not a version id', { version: 'main' }]
   ])('rejects a call whose version %s', async (_, extra) => {
     const { httpRequest, mockHttpRequest } = setup();
-    const result = await new RestoreDatasourceTool({ httpRequest }).run(
+    const result = await new RestoreDatasourceVersionTool({ httpRequest }).run(
       { datasource: 'trails', ...extra },
       withToken
     );

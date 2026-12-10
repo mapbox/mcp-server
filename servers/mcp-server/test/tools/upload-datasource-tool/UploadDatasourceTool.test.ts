@@ -274,7 +274,7 @@ describe('UploadDatasourceTool', () => {
       '41'
     );
     expect(textOf(result)).toContain(
-      'It replaced version 41. To undo it, restore version 41 with restore_datasource_tool.'
+      'It replaced version 41. To undo it, restore version 41 with restore_datasource_version_tool.'
     );
   });
 
@@ -302,7 +302,7 @@ describe('UploadDatasourceTool', () => {
       '41'
     );
     expect(textOf(result)).toContain(
-      'Once it completes, restoring version 41 with restore_datasource_tool undoes it.'
+      'Once it completes, restoring version 41 with restore_datasource_version_tool undoes it.'
     );
   });
 
@@ -324,7 +324,7 @@ describe('UploadDatasourceTool', () => {
     expect(
       structuredOf<UploadDatasourceOutput>(result).previous_version
     ).toBeUndefined();
-    expect(textOf(result)).not.toContain('restore_datasource_tool');
+    expect(textOf(result)).not.toContain('restore_datasource_version_tool');
   });
 
   it('still uploads when the datasource detail cannot be read', async () => {
@@ -365,7 +365,7 @@ describe('UploadDatasourceTool', () => {
     expect(
       structuredOf<UploadDatasourceOutput>(result).previous_version
     ).toBeUndefined();
-    expect(textOf(result)).not.toContain('restore_datasource_tool');
+    expect(textOf(result)).not.toContain('restore_datasource_version_tool');
   });
 
   it('says when every feature went in unchanged', async () => {

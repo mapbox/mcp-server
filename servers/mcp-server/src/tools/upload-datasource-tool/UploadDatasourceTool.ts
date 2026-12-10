@@ -234,7 +234,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     };
     let text = describeUploadStatus(status, waited.waitedSeconds);
     if (undoable) {
-      const restore = `version ${previousVersion} with restore_datasource_tool`;
+      const restore = `version ${previousVersion} with restore_datasource_version_tool`;
       text +=
         status.status === 'completed'
           ? `\nIt replaced version ${previousVersion}. To undo it, restore ${restore}.`

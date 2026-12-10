@@ -11,19 +11,19 @@ import {
   failure
 } from '../shared/datasources.js';
 import {
-  RestoreDatasourceInputSchema,
-  type RestoreDatasourceInput
-} from './RestoreDatasourceTool.input.schema.js';
+  RestoreDatasourceVersionInputSchema,
+  type RestoreDatasourceVersionInput
+} from './RestoreDatasourceVersionTool.input.schema.js';
 import {
-  RestoreDatasourceOutputSchema,
-  type RestoreDatasourceOutput
-} from './RestoreDatasourceTool.output.schema.js';
+  RestoreDatasourceVersionOutputSchema,
+  type RestoreDatasourceVersionOutput
+} from './RestoreDatasourceVersionTool.output.schema.js';
 
-export class RestoreDatasourceTool extends MapboxApiBasedTool<
-  typeof RestoreDatasourceInputSchema,
-  typeof RestoreDatasourceOutputSchema
+export class RestoreDatasourceVersionTool extends MapboxApiBasedTool<
+  typeof RestoreDatasourceVersionInputSchema,
+  typeof RestoreDatasourceVersionOutputSchema
 > {
-  name = 'restore_datasource_tool';
+  name = 'restore_datasource_version_tool';
   description =
     "Makes one of the user's datasources serve an earlier version again, for example to undo an upload by " +
     "restoring the upload's previous_version. Use a version the user named or an earlier result reported; if " +
@@ -31,7 +31,7 @@ export class RestoreDatasourceTool extends MapboxApiBasedTool<
     'result names the version it replaced, so a restore can itself be reversed. Restore only when the user asked ' +
     'to: it changes what everyone using the datasource sees right away.';
   annotations = {
-    title: 'Restore Datasource',
+    title: 'Restore Datasource Version',
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: true,
@@ -40,14 +40,14 @@ export class RestoreDatasourceTool extends MapboxApiBasedTool<
 
   constructor({ httpRequest }: { httpRequest: HttpRequest }) {
     super({
-      inputSchema: RestoreDatasourceInputSchema,
-      outputSchema: RestoreDatasourceOutputSchema,
+      inputSchema: RestoreDatasourceVersionInputSchema,
+      outputSchema: RestoreDatasourceVersionOutputSchema,
       httpRequest
     });
   }
 
   protected async execute(
-    input: RestoreDatasourceInput,
+    input: RestoreDatasourceVersionInput,
     accessToken: string
   ): Promise<CallToolResult> {
     const base = datasourcesUrl(accessToken, `/${input.datasource}`);
@@ -78,7 +78,7 @@ export class RestoreDatasourceTool extends MapboxApiBasedTool<
 
     const target = input.version;
     if (target === current) {
-      const output: RestoreDatasourceOutput = {
+      const output: RestoreDatasourceVersionOutput = {
         datasource: input.datasource,
         version: current,
         replaced_version: current
@@ -113,7 +113,7 @@ export class RestoreDatasourceTool extends MapboxApiBasedTool<
       );
     }
 
-    const output: RestoreDatasourceOutput = {
+    const output: RestoreDatasourceVersionOutput = {
       datasource: input.datasource,
       version: target,
       replaced_version: current

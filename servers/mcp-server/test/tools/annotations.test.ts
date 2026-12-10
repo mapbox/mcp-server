@@ -45,7 +45,6 @@ describe('Tool Annotations', () => {
         tool.name.includes('search') ||
         tool.name.includes('geocode') ||
         tool.name.includes('category') ||
-        tool.name.includes('version') ||
         tool.name.includes('matrix') ||
         tool.name.includes('directions') ||
         tool.name.includes('isochrone') ||

@@ -4,7 +4,7 @@
 import z from 'zod';
 import { DATASOURCE_ID } from '../shared/datasources.js';
 
-export const RestoreDatasourceInputSchema = z.object({
+export const RestoreDatasourceVersionInputSchema = z.object({
   datasource: z
     .string()
     .regex(DATASOURCE_ID, 'Use letters, digits, hyphens and underscores only.')
@@ -18,6 +18,6 @@ export const RestoreDatasourceInputSchema = z.object({
     )
 });
 
-export type RestoreDatasourceInput = z.infer<
-  typeof RestoreDatasourceInputSchema
+export type RestoreDatasourceVersionInput = z.infer<
+  typeof RestoreDatasourceVersionInputSchema
 >;
