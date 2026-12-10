@@ -1,4 +1,11 @@
 {
   "$schema": "https://glama.ai/mcp/schemas/server.json",
-  "maintainers": ["mattpodwysocki", "zmofei", "jussi-sa", "Valiunia", "ianshward", "ctufts"]
+  "maintainers": [
+    "mattpodwysocki",
+    "zmofei",
+    "jussi-sa",
+    "Valiunia",
+    "ianshward",
+    "ctufts"
+  ]
 }
