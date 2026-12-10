@@ -354,7 +354,7 @@ describe('PublishTilesetTool', () => {
 
   describe('where the app can ask the user', () => {
     function appAsking(reply: () => Promise<unknown>) {
-      const elicitInput = vi.fn(reply);
+      const elicitInput = vi.fn((_request: { message: string }) => reply());
       return {
         elicitInput,
         server: {
@@ -385,12 +385,9 @@ describe('PublishTilesetTool', () => {
 
       const result = await t.run({ tileset: 'trees' }, withToken);
 
-      expect(app.elicitInput.mock.calls[0][0]).toMatchObject({
-        message: expect.stringContaining('estimated at 12.5 CU')
-      });
-      expect(app.elicitInput.mock.calls[0][0].message).toContain(
-        'https://www.mapbox.com/pricing#data'
-      );
+      const [request] = app.elicitInput.mock.calls[0]!;
+      expect(request.message).toContain('estimated at 12.5 CU');
+      expect(request.message).toContain('https://www.mapbox.com/pricing#data');
       expect(calls()).toContain(PUBLISH);
       expect(structuredOf<PublishTilesetOutput>(result).status).toBe(
         'published'
@@ -400,7 +397,7 @@ describe('PublishTilesetTool', () => {
     it.each([
       [
         'declines',
-        Promise.resolve({ action: 'accept', content: { publish: false } })
+        async () => ({ action: 'accept', content: { publish: false } })
       ],
       ['cancels', async () => ({ action: 'cancel' })],
       [
