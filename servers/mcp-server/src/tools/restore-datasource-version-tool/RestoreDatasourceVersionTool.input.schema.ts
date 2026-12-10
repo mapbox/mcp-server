@@ -14,7 +14,7 @@ export const RestoreDatasourceVersionInputSchema = z.object({
     .regex(/^[1-9]\d{0,18}$/, 'A version is a numeric id.')
     .describe(
       "The version to restore: one the user named, or one an earlier result reported, such as an upload's " +
-        'previous_version.'
+        'parent_version.'
     )
 });
 

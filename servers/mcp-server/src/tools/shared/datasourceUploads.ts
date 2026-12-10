@@ -12,6 +12,11 @@ export const MAX_WAIT_SECONDS = 45;
 /** When a status read still running is given up, so the call returns before the client times out. */
 export const READ_CUTOFF_MS = 50_000;
 
+/** Aborts a request once the call has run `ms`. */
+export function budget(started: number, ms: number): AbortSignal {
+  return AbortSignal.timeout(Math.max(started + ms - Date.now(), 0));
+}
+
 /** The upload IDs both upload tools accept: safe to put in a URL path as they are. */
 export const UPLOAD_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -69,6 +74,12 @@ export const UploadStatusSchema = z.object({
     .string()
     .optional()
     .describe('The version the upload produced, once completed'),
+  parent_version: z
+    .string()
+    .optional()
+    .describe(
+      "The version the upload's version was built on; restore it to undo the upload. Absent for a first version."
+    ),
   error: z.string().optional().describe('Why it failed'),
   dropped_features: z
     .number()
@@ -150,6 +161,30 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
+/** Sets the version a completed upload was built on, when it has one that can be read. */
+export async function addParentVersion(
+  httpRequest: HttpRequest,
+  datasource: URL,
+  status: UploadStatus,
+  started: number
+): Promise<void> {
+  if (!status.version) return;
+  const url = new URL(datasource);
+  url.pathname += `/versions/${encodeURIComponent(status.version)}`;
+  try {
+    const response = await httpRequest(url.toString(), {
+      signal: budget(started, READ_CUTOFF_MS)
+    });
+    if (!response.ok) return;
+    const { parent_version } = (await response.json()) as {
+      parent_version?: string | null;
+    };
+    if (parent_version) status.parent_version = parent_version;
+  } catch {
+    // Without it the result just offers no undo.
+  }
+}
+
 export function describeUploadStatus(
   status: UploadStatus,
   waitedSeconds: number
@@ -199,6 +234,11 @@ export function describeUploadStatus(
       );
     }
   }
+  if (status.parent_version) {
+    lines.push(
+      `To undo it, restore version ${status.parent_version} with restore_datasource_version_tool.`
+    );
+  }
   return lines.join('\n');
 }
 
@@ -244,9 +284,7 @@ export async function waitForUpload(params: {
     let state: ApiUploadState | undefined;
     try {
       response = await params.httpRequest(params.url.toString(), {
-        signal: AbortSignal.timeout(
-          Math.max(params.started + READ_CUTOFF_MS - Date.now(), 0)
-        )
+        signal: budget(params.started, READ_CUTOFF_MS)
       });
       if (response.ok) state = (await response.json()) as ApiUploadState;
     } catch (error) {

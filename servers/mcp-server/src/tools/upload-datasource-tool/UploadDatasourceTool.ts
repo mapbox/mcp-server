@@ -20,6 +20,8 @@ import {
 } from '../shared/datasources.js';
 import {
   MAX_WAIT_SECONDS,
+  addParentVersion,
+  budget,
   READ_CUTOFF_MS,
   UPLOAD_ID,
   defaultSleep,
@@ -115,16 +117,14 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     }
 
     let created = false;
-    let previousVersion: string | undefined;
     if (input.mode === 'create') {
       const createFailure = await this.create(base, input, started);
       if (createFailure) return createFailure;
       created = true;
     } else {
       // An upload to a missing datasource is accepted and only fails once ingested.
-      const existing = await this.checkExists(base, input.datasource, started);
-      if ('content' in existing) return existing;
-      previousVersion = existing.main;
+      const missing = await this.checkExists(base, input.datasource, started);
+      if (missing) return missing;
     }
     if (Date.now() >= started + MAX_WAIT_SECONDS * 1000) {
       return errorResult(
@@ -222,24 +222,9 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     }
 
     const status = toUploadStatus(input.datasource, waited.state);
-    // A failed upload changed nothing, so there is nothing to undo.
-    const undoable =
-      previousVersion !== undefined &&
-      status.status !== 'failed' &&
-      status.status !== 'retry';
-    const output: UploadDatasourceOutput = {
-      ...status,
-      created,
-      ...(undoable ? { previous_version: previousVersion } : {})
-    };
+    await addParentVersion(this.httpRequest, base, status, started);
+    const output: UploadDatasourceOutput = { ...status, created };
     let text = describeUploadStatus(status, waited.waitedSeconds);
-    if (undoable) {
-      const restore = `version ${previousVersion} with restore_datasource_version_tool`;
-      text +=
-        status.status === 'completed'
-          ? `\nIt replaced version ${previousVersion}. To undo it, restore ${restore}.`
-          : `\nOnce it completes, restoring ${restore} undoes it.`;
-    }
     if (created) {
       text = `Created datasource \`${input.datasource}\`. ${text}`;
       if (status.status === 'failed' || status.status === 'retry') {
@@ -299,7 +284,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     base: URL,
     datasource: string,
     started: number
-  ): Promise<CallToolResult | { main?: string }> {
+  ): Promise<CallToolResult | undefined> {
     let response: Response;
     try {
       response = await this.httpRequest(base.toString(), {
@@ -310,18 +295,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
         `Looking up datasource \`${datasource}\` failed (${reasonOf(error)}), so nothing was uploaded.`
       );
     }
-    if (response.ok) {
-      try {
-        const detail = (await response.json()) as {
-          branches?: { name: string; version: string }[];
-        };
-        return {
-          main: detail.branches?.find((b) => b.name === 'main')?.version
-        };
-      } catch {
-        return {};
-      }
-    }
+    if (response.ok) return undefined;
     if (response.status === 404) {
       return errorResult(
         `No datasource \`${datasource}\`. To make it, call again with mode 'create'.`
@@ -491,11 +465,6 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     );
     return emptyNote ? errorResult(errorText(result) + emptyNote) : result;
   }
-}
-
-/** Aborts a request once the call has run `ms`. */
-function budget(started: number, ms: number): AbortSignal {
-  return AbortSignal.timeout(Math.max(started + ms - Date.now(), 0));
 }
 
 function reasonOf(error: unknown): string {

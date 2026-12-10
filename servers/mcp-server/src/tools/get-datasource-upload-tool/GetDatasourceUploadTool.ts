@@ -10,6 +10,7 @@ import {
   errorResult
 } from '../shared/datasources.js';
 import {
+  addParentVersion,
   defaultSleep,
   describeUploadStatus,
   toUploadStatus,
@@ -61,11 +62,10 @@ export class GetDatasourceUploadTool extends MapboxApiBasedTool<
     input: GetDatasourceUploadInput,
     accessToken: string
   ): Promise<CallToolResult> {
-    const url = datasourcesUrl(
-      accessToken,
-      `/${input.datasource}/uploads/${input.upload_id}`
-    );
-    if (!url) return errorResult(NO_ACCOUNT);
+    const base = datasourcesUrl(accessToken, `/${input.datasource}`);
+    if (!base) return errorResult(NO_ACCOUNT);
+    const url = new URL(base);
+    url.pathname += `/uploads/${input.upload_id}`;
 
     const started = Date.now();
     const waited = await waitForUpload({
@@ -81,6 +81,7 @@ export class GetDatasourceUploadTool extends MapboxApiBasedTool<
     if ('error' in waited) return errorResult(waited.error);
 
     const status = toUploadStatus(input.datasource, waited.state);
+    await addParentVersion(this.httpRequest, base, status, started);
     return uploadResult(
       status,
       describeUploadStatus(status, waited.waitedSeconds)

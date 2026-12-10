@@ -84,7 +84,7 @@ describe('GetDatasourceUploadTool', () => {
     expect(new URL(mockHttpRequest.mock.calls[0][0]).pathname).toBe(
       `/db/v1/datasources/test-user/trails/uploads/${UPLOAD_ID}`
     );
-    expect(mockHttpRequest).toHaveBeenCalledTimes(2);
+    expect(mockHttpRequest).toHaveBeenCalledTimes(3);
     expect(structuredOf<GetDatasourceUploadOutput>(result)).toEqual({
       datasource: 'trails',
       upload_id: UPLOAD_ID,
@@ -97,6 +97,26 @@ describe('GetDatasourceUploadTool', () => {
     });
     expect(textOf(result)).toBe(
       `Upload ${UPLOAD_ID} to \`trails\` completed: version 42.\nEvery feature was ingested unchanged.`
+    );
+  });
+
+  it('reports the version a completed upload was built on', async () => {
+    const { httpRequest, mockHttpRequest } = setupHttpRequest();
+    mockHttpRequest.mockImplementation(async (url: string) => {
+      const body = new URL(url).pathname.endsWith('/versions/42')
+        ? { version: '42', parent_version: '41' }
+        : { upload_id: UPLOAD_ID, status: 'completed', version: '42' };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    const result = await new GetDatasourceUploadTool({
+      httpRequest,
+      sleep
+    }).run({ datasource: 'trails', upload_id: UPLOAD_ID }, withToken);
+    expect(structuredOf<GetDatasourceUploadOutput>(result).parent_version).toBe(
+      '41'
+    );
+    expect(textOf(result)).toContain(
+      'To undo it, restore version 41 with restore_datasource_version_tool.'
     );
   });
 

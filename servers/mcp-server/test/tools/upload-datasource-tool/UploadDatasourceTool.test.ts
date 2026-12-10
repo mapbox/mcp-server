@@ -168,7 +168,7 @@ describe('UploadDatasourceTool', () => {
       { datasource: 'trails', mode: 'append', geojson: GEOJSON },
       hosted
     );
-    assertHeadersSent(mockHttpRequest, { expectedCalls: 3 });
+    assertHeadersSent(mockHttpRequest, { expectedCalls: 4 });
   });
 
   it('creates the datasource, uploads the GeoJSON and reports what was dropped', async () => {
@@ -186,7 +186,8 @@ describe('UploadDatasourceTool', () => {
     expect(calls(mockHttpRequest)).toEqual([
       'POST /db/v1/datasources/test-user/trails',
       'POST /db/v1/datasources/test-user/trails/uploads?operation=append',
-      `GET /db/v1/datasources/test-user/trails/uploads/${UPLOAD_ID}`
+      `GET /db/v1/datasources/test-user/trails/uploads/${UPLOAD_ID}`,
+      `GET /db/v1/datasources/test-user/trails/versions/${COMPLETED.version}`
     ]);
     const [, createInit] = mockHttpRequest.mock.calls[0];
     expect(JSON.parse(createInit.body)).toEqual({ display_name: 'Trails' });
@@ -254,15 +255,14 @@ describe('UploadDatasourceTool', () => {
     ]);
   });
 
-  it('reports the version an append replaced, so it can be undone', async () => {
-    const { httpRequest } = setup(undefined, (method, path) =>
-      method === 'GET' && path === '/db/v1/datasources/test-user/trails'
+  const VERSION_PATH = `/db/v1/datasources/test-user/trails/versions/${COMPLETED.version}`;
+
+  it('reports the version a completed upload was built on, so it can be undone', async () => {
+    const { httpRequest, mockHttpRequest } = setup(undefined, (_, path) =>
+      path === VERSION_PATH
         ? {
             status: 200,
-            body: {
-              initial_version: '41',
-              branches: [{ name: 'main', version: '41' }]
-            }
+            body: { version: COMPLETED.version, parent_version: '41' }
           }
         : undefined
     );
@@ -270,25 +270,22 @@ describe('UploadDatasourceTool', () => {
       { datasource: 'trails', mode: 'append', geojson: GEOJSON },
       hosted
     );
-    expect(structuredOf<UploadDatasourceOutput>(result).previous_version).toBe(
+    expect(structuredOf<UploadDatasourceOutput>(result).parent_version).toBe(
       '41'
     );
     expect(textOf(result)).toContain(
-      'It replaced version 41. To undo it, restore version 41 with restore_datasource_version_tool.'
+      'To undo it, restore version 41 with restore_datasource_version_tool.'
     );
+    const versionRead = mockHttpRequest.mock.calls.find(
+      ([url]) => new URL(url).pathname === VERSION_PATH
+    );
+    expect(versionRead?.[1]?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('says an undo waits for an upload that is still ingesting', async () => {
-    const { httpRequest } = setup(
-      [{ upload_id: UPLOAD_ID, status: 'processing' }],
-      (method, path) =>
-        method === 'GET' && path === '/db/v1/datasources/test-user/trails'
-          ? {
-              status: 200,
-              body: { branches: [{ name: 'main', version: '41' }] }
-            }
-          : undefined
-    );
+  it('offers no undo before an upload completes', async () => {
+    const { httpRequest, mockHttpRequest } = setup([
+      { upload_id: UPLOAD_ID, status: 'processing' }
+    ]);
     const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
       {
         datasource: 'trails',
@@ -298,73 +295,33 @@ describe('UploadDatasourceTool', () => {
       },
       hosted
     );
-    expect(structuredOf<UploadDatasourceOutput>(result).previous_version).toBe(
-      '41'
+    expect(structuredOf<UploadDatasourceOutput>(result)).not.toHaveProperty(
+      'parent_version'
     );
-    expect(textOf(result)).toContain(
-      'Once it completes, restoring version 41 with restore_datasource_version_tool undoes it.'
-    );
-  });
-
-  it('reports no previous version after a failed upload', async () => {
-    const { httpRequest } = setup(
-      [{ upload_id: UPLOAD_ID, status: 'failed', error: 'Bad data' }],
-      (method, path) =>
-        method === 'GET' && path === '/db/v1/datasources/test-user/trails'
-          ? {
-              status: 200,
-              body: { branches: [{ name: 'main', version: '41' }] }
-            }
-          : undefined
-    );
-    const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
-      { datasource: 'trails', mode: 'append', geojson: GEOJSON },
-      hosted
-    );
-    expect(
-      structuredOf<UploadDatasourceOutput>(result).previous_version
-    ).toBeUndefined();
     expect(textOf(result)).not.toContain('restore_datasource_version_tool');
+    expect(calls(mockHttpRequest).some((c) => c.includes('/versions/'))).toBe(
+      false
+    );
   });
 
-  it('still uploads when the datasource detail cannot be read', async () => {
-    const { httpRequest, mockHttpRequest } = setup();
-    const inner = mockHttpRequest.getMockImplementation()!;
-    mockHttpRequest.mockImplementation(
-      async (url: string, init?: RequestInit) => {
-        if (
-          (init?.method ?? 'GET') === 'GET' &&
-          new URL(url).pathname === '/db/v1/datasources/test-user/trails'
-        ) {
-          return {
-            ...reply({ status: 200 }),
-            json: async () => {
-              throw new SyntaxError('Unexpected token <');
-            }
-          };
-        }
-        return inner(url, init);
-      }
+  it.each([
+    ['is the first version', { status: 200, body: { parent_version: null } }],
+    [
+      "can't be read",
+      { status: 500, body: { message: 'Internal Server Error' } }
+    ]
+  ])('offers no undo when the new version %s', async (_, versionReply) => {
+    const { httpRequest } = setup(undefined, (__, path) =>
+      path === VERSION_PATH ? versionReply : undefined
     );
     const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
       { datasource: 'trails', mode: 'append', geojson: GEOJSON },
       hosted
     );
     expect(result.isError).toBeFalsy();
-    expect(
-      structuredOf<UploadDatasourceOutput>(result).previous_version
-    ).toBeUndefined();
-  });
-
-  it('reports no previous version for a new datasource', async () => {
-    const { httpRequest } = setup();
-    const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
-      { datasource: 'trails', mode: 'create', geojson: GEOJSON },
-      hosted
+    expect(structuredOf<UploadDatasourceOutput>(result)).not.toHaveProperty(
+      'parent_version'
     );
-    expect(
-      structuredOf<UploadDatasourceOutput>(result).previous_version
-    ).toBeUndefined();
     expect(textOf(result)).not.toContain('restore_datasource_version_tool');
   });
 
@@ -436,7 +393,7 @@ describe('UploadDatasourceTool', () => {
       hosted
     );
     expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([1000, 1500]);
-    expect(mockHttpRequest).toHaveBeenCalledTimes(5);
+    expect(mockHttpRequest).toHaveBeenCalledTimes(6);
     expect(structuredOf<UploadDatasourceOutput>(result).status).toBe(
       'completed'
     );

@@ -26,7 +26,7 @@ export class RestoreDatasourceVersionTool extends MapboxApiBasedTool<
   name = 'restore_datasource_version_tool';
   description =
     "Makes one of the user's datasources serve an earlier version again, for example to undo an upload by " +
-    "restoring the upload's previous_version. Use a version the user named or an earlier result reported; if " +
+    "restoring the upload's parent_version. Use a version the user named or an earlier result reported; if " +
     "there is none, ask the user which version they mean rather than searching the datasource's history. The " +
     'result names the version it replaced, so a restore can itself be reversed. Restore only when the user asked ' +
     'to: it changes what everyone using the datasource sees right away.';
