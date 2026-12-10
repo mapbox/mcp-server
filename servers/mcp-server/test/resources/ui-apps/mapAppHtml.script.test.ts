@@ -1277,6 +1277,22 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     expect(sandbox.fitBoundsCalls).toHaveLength(1);
   });
 
+  it('reports a tileset that fails to load after the Satellite button switches style', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.fireMapEvent('sourcedata', metadata);
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      error: { message: 'Unauthorized' }
+    });
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      "Couldn't load tileset penny.trees: Unauthorized"
+    );
+  });
+
   it('puts tileset layers back after the Satellite button switches style', () => {
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });

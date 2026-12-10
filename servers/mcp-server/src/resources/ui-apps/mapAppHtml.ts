@@ -952,6 +952,8 @@ ${MAP_APP_TOOLS_JS}
       addSourceOf(layer);
       if (!map.getLayer(layer.id)) map.addLayer(layerDefinition(layer));
     });
+    stopTilesetWatch();
+    watchTilesets(drawnLayers, false);
     if (trafficOn) addTrafficLayer();
   }
 
