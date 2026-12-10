@@ -63,12 +63,9 @@ const layerSchema = z
         'Placement relative to the base map\'s own layers. "bottom": below all basemap layers. "middle": above land/water but below roads, buildings, and labels — the usual choice for data-viz layers (isochrones, choropleths). "top": above all basemap layers except labels — the usual choice for routes and highlighted features. Omit to render above everything, including labels (prior default behavior).'
       )
   })
-  .refine(
-    (layer) => (layer.data === undefined) !== (layer.tileset === undefined),
-    {
-      message: 'Give exactly one of data and tileset.'
-    }
-  )
+  .refine((layer) => (layer.data == null) !== (layer.tileset === undefined), {
+    message: 'Give exactly one of data and tileset.'
+  })
   .refine((layer) => !layer.tileset || !!layer.sourceLayer, {
     message: 'A tileset layer needs sourceLayer.'
   });
@@ -206,7 +203,7 @@ export const RenderMapInputSchema = z.object({
     .array(layerSchema)
     .optional()
     .describe(
-      'Inline layers to add to the map. Use this only when composing a payload from raw GeoJSON; for tool results, pass payload_refs instead.'
+      'Inline layers to add to the map: raw GeoJSON, or a layer of a published tileset. For other tool results, pass payload_refs instead.'
     ),
   markers: z
     .array(markerSchema)

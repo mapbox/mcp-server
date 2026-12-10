@@ -217,6 +217,7 @@ describe('RenderMapTool', () => {
       }
     ],
     ['neither data nor a tileset', {}],
+    ['null data and no tileset', { data: null }],
     ['a tileset without its source layer', { tileset: 'penny.trees' }],
     [
       'a source layer outside the recipe layer charset',

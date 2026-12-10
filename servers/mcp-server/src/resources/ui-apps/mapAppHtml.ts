@@ -678,6 +678,8 @@ ${MAP_APP_TOOLS_JS}
   // --- Renderer -------------------------------------------------------------
   function teardown() {
     stopTilesetWatch();
+    errorEl.style.display = 'none';
+    errorEl.textContent = '';
     trackedLayerIds.forEach(function(id) {
       if (map.getLayer(id)) map.removeLayer(id);
     });
@@ -938,6 +940,7 @@ ${MAP_APP_TOOLS_JS}
 
   // Switches the base style, then runs afterLoad once the new style is up.
   function switchBaseStyle(styleId, afterLoad) {
+    stopTilesetWatch();
     currentBaseStyleId = styleId;
     syncToggleButtons();
     map.setStyle('mapbox://styles/mapbox/' + styleId);
@@ -1270,7 +1273,8 @@ ${MAP_APP_TOOLS_JS}
     layers.forEach(function(layer) {
       if (!layer || !layer.tileset) return;
       var id = sourceIdOf(layer);
-      (pending[id] = pending[id] || []).push(layer.sourceLayer);
+      pending[id] = pending[id] || [];
+      if (pending[id].indexOf(layer.sourceLayer) < 0) pending[id].push(layer.sourceLayer);
     });
     if (Object.keys(pending).length === 0) return;
     var bbox = bboxAccumulator();
@@ -1290,18 +1294,22 @@ ${MAP_APP_TOOLS_JS}
         var known = source.vectorLayerIds;
         var missing = wanted.filter(function(l) { return known && known.indexOf(l) < 0; });
         if (missing.length > 0) {
-          showError(name(e.sourceId) + ' has no layer ' + missing.join(', ') +
-            '. Its layers: ' + known.join(', ') + '.');
+          showError(name(e.sourceId) + ' has no layer ' + missing.join(', ') + '. ' +
+            (known.length > 0 ? 'Its layers: ' + known.join(', ') + '.' : 'It has no layers; is it published?'));
         }
         var b = source.bounds;
-        if (b) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
+        if (Array.isArray(b) && b.length >= 4) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
         settle(e.sourceId);
       },
       // A single tile's failure also arrives here, carrying the tile; only the TileJSON failing means the tileset can't be drawn.
       onError: function(e) {
         if (!e || e.tile || !pending[e.sourceId]) return;
+        var status = e.error && e.error.status;
         showError("Couldn't load tileset " + name(e.sourceId) + ': ' +
-          ((e.error && e.error.message) || 'unknown error'));
+          ((e.error && e.error.message) || 'unknown error') +
+          (status === 401 || status === 403 || status === 404
+            ? '. It must be published, and a private tileset only shows on a map using a token of its own account.'
+            : ''));
         settle(e.sourceId);
       }
     };

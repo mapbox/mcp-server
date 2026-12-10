@@ -1293,6 +1293,32 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     );
   });
 
+  it("clears a tileset's error when the map is drawn again", () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'tree')] });
+    sandbox.styleSources['tileset:penny.trees'].vectorLayerIds = ['trees'];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    expect(sandbox.errorEl?.textContent).toContain('has no layer tree');
+
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    expect(sandbox.errorEl?.textContent).toBe('');
+  });
+
+  it('says a private tileset needs a token of its own account', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      error: { message: 'Not Found', status: 404 }
+    });
+
+    expect(sandbox.errorEl?.textContent).toContain(
+      'a token of its own account'
+    );
+  });
+
   it('puts tileset layers back after the Satellite button switches style', () => {
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
