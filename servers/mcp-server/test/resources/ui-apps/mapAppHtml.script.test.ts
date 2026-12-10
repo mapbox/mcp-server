@@ -1166,14 +1166,23 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     id,
     type: 'circle',
     tileset: 'penny.trees',
-    sourceLayer,
-    filter: ['==', ['get', 'kind'], 'oak']
+    sourceLayer
   });
+  const metadata = {
+    sourceId: 'tileset:penny.trees',
+    sourceDataType: 'metadata'
+  };
 
   it('draws tileset layers from one vector source', () => {
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, {
-      layers: [treesLayer('oaks', 'trees'), treesLayer('parks', 'parks')]
+      layers: [
+        {
+          ...treesLayer('oaks', 'trees'),
+          filter: ['==', ['get', 'kind'], 'oak']
+        },
+        treesLayer('parks', 'parks')
+      ]
     });
 
     expect(sandbox.styleSources['tileset:penny.trees']).toEqual({
@@ -1203,12 +1212,52 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(sandbox.fitBoundsCalls).toHaveLength(0);
 
-    sandbox.fireMapEvent('sourcedata', {
-      sourceId: 'tileset:penny.trees',
-      sourceDataType: 'metadata'
-    });
+    sandbox.fireMapEvent('sourcedata', metadata);
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it("doesn't refit to a tileset once a later render sets the camera", async () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sendPayload(sandbox, {
+      layers: [treesLayer('oaks', 'trees')],
+      camera: { center: [-122.4, 37.8], zoom: 10 }
+    });
+    sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
+
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+  });
+
+  it("shows an error for a source layer the tileset doesn't have", () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'tree')] });
+    sandbox.styleSources['tileset:penny.trees'].vectorLayerIds = [
+      'trees',
+      'parks'
+    ];
+
+    sandbox.fireMapEvent('sourcedata', metadata);
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      'penny.trees has no layer tree. Its layers: trees, parks.'
+    );
+  });
+
+  it("shows an error when a tileset can't be loaded", () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      error: { message: 'Not Found' }
+    });
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      "Couldn't load tileset penny.trees: Not Found"
+    );
   });
 
   it('puts tileset layers back after the Satellite button switches style', () => {

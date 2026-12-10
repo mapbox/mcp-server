@@ -271,10 +271,11 @@ ${initialDataScript}
   var trackedLayerIds = [];
   var trackedSourceIds = [];
   var trackedMarkers = [];
-  // Copies of the GeoJSON layers drawn so far. setStyle() drops every
-  // source and layer we added (DOM markers survive it), so a style switch
-  // from the Satellite button puts these back (see restoreOverlays).
+  // The layers drawn so far. setStyle() drops every source and layer we
+  // added (DOM markers survive it), so a style switch from the Satellite
+  // button puts these back (see restoreOverlays).
   var drawnLayers = [];
+  var tilesetWatch = null;
   var currentBaseMapConfig = null;
   var payloadLegend = [];
   var trafficOn = false;
@@ -676,6 +677,7 @@ ${MAP_APP_TOOLS_JS}
 
   // --- Renderer -------------------------------------------------------------
   function teardown() {
+    stopTilesetWatch();
     trackedLayerIds.forEach(function(id) {
       if (map.getLayer(id)) map.removeLayer(id);
     });
@@ -833,9 +835,6 @@ ${MAP_APP_TOOLS_JS}
     return el;
   }
 
-  // Shared by render() (full rebuild) and mergeAdditionalPayload() (adds
-  // on top of what's already drawn, for self-fetched layers that resolve
-  // after the initial render).
   // A tileset's layers share one vector source.
   function sourceIdOf(layer) {
     return layer.tileset ? 'tileset:' + layer.tileset : layer.id;
@@ -850,6 +849,9 @@ ${MAP_APP_TOOLS_JS}
     trackedSourceIds.push(id);
   }
 
+  // Shared by render() (full rebuild) and mergeAdditionalPayload() (adds
+  // on top of what's already drawn, for self-fetched layers that resolve
+  // after the initial render).
   function addOneLayer(layer, bbox) {
     if (!layer || !layer.id || !(layer.data || layer.tileset)) return;
     addSourceOf(layer);
@@ -1250,25 +1252,53 @@ ${MAP_APP_TOOLS_JS}
     return id + '-' + n;
   }
 
-  // A tileset's extent is only known once GL JS has read its TileJSON.
-  function fitToTilesetsWhenKnown(layers) {
+  function stopTilesetWatch() {
+    if (!tilesetWatch) return;
+    map.off('sourcedata', tilesetWatch.onData);
+    map.off('error', tilesetWatch.onError);
+    tilesetWatch = null;
+  }
+
+  // A tileset's extent and layer names are only known once GL JS has read
+  // its TileJSON, and a tileset that can't be read only shows as an error
+  // event, so the model would otherwise be told it rendered.
+  function watchTilesets(layers, fit) {
     var pending = {};
     layers.forEach(function(layer) {
-      if (layer && layer.tileset) pending[sourceIdOf(layer)] = true;
+      if (!layer || !layer.tileset) return;
+      var id = sourceIdOf(layer);
+      (pending[id] = pending[id] || []).push(layer.sourceLayer);
     });
     if (Object.keys(pending).length === 0) return;
     var bbox = bboxAccumulator();
-    function onSourceData(e) {
-      if (!pending[e.sourceId] || e.sourceDataType !== 'metadata') return;
-      delete pending[e.sourceId];
-      var b = map.getSource(e.sourceId).bounds;
-      if (b) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
-      if (Object.keys(pending).length > 0) return;
-      map.off('sourcedata', onSourceData);
-      var bounds = bbox.bounds();
-      if (bounds) fitToBounds(bounds);
-    }
-    map.on('sourcedata', onSourceData);
+    var name = function(sourceId) { return sourceId.slice('tileset:'.length); };
+    tilesetWatch = {
+      onData: function(e) {
+        var wanted = pending[e.sourceId];
+        if (!wanted || e.sourceDataType !== 'metadata') return;
+        delete pending[e.sourceId];
+        var source = map.getSource(e.sourceId);
+        var known = source.vectorLayerIds;
+        var missing = wanted.filter(function(l) { return known && known.indexOf(l) < 0; });
+        if (missing.length > 0) {
+          showError(name(e.sourceId) + ' has no layer ' + missing.join(', ') +
+            '. Its layers: ' + known.join(', ') + '.');
+        }
+        var b = source.bounds;
+        if (b) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
+        if (Object.keys(pending).length > 0) return;
+        stopTilesetWatch();
+        var bounds = bbox.bounds();
+        if (fit && bounds) fitToBounds(bounds);
+      },
+      onError: function(e) {
+        if (!e || !pending[e.sourceId]) return;
+        showError("Couldn't load tileset " + name(e.sourceId) + ': ' +
+          ((e.error && e.error.message) || 'unknown error'));
+      }
+    };
+    map.on('sourcedata', tilesetWatch.onData);
+    map.on('error', tilesetWatch.onError);
   }
 
   function mergeAdditionalPayload(payload) {
@@ -1357,8 +1387,8 @@ ${MAP_APP_TOOLS_JS}
     } else {
       var bounds = bbox.bounds();
       if (bounds) fitToBounds(bounds);
-      else fitToTilesetsWhenKnown(layers);
     }
+    watchTilesets(layers, !camera.bounds && !camera.center && !bbox.bounds());
 
     // Deferred large-geometry fetch.
     if (payload.defer && typeof payload.defer.resourceUri === 'string' &&
