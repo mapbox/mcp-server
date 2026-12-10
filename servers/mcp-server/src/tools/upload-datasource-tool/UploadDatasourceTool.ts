@@ -11,10 +11,12 @@ import type { HttpRequest } from '../../utils/types.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import {
   NO_ACCOUNT,
-  hasData,
   datasourcesUrl,
   errorResult,
-  failure
+  errorText,
+  failure,
+  hasData,
+  trimPeriod
 } from '../shared/datasources.js';
 import {
   MAX_WAIT_SECONDS,
@@ -22,7 +24,6 @@ import {
   UPLOAD_ID,
   defaultSleep,
   describeUploadStatus,
-  errorText,
   toUploadStatus,
   uploadResult,
   waitForUpload,
@@ -43,6 +44,9 @@ export const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
 const TOO_LARGE = 'over the 300 MB a single upload accepts';
 
 const CHUNK_BYTES = 1024 * 1024;
+
+const ASK_USER =
+  "Ask the user whether to add to it (mode 'append'), replace its features (mode 'overwrite'), or use another ID.";
 
 export class UploadDatasourceTool extends MapboxApiBasedTool<
   typeof UploadDatasourceInputSchema,
@@ -333,8 +337,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
         existing === 'empty'
           ? `A datasource \`${input.datasource}\` already exists and is empty, possibly from an earlier attempt: ` +
               "upload to it with mode 'append'."
-          : `A datasource \`${input.datasource}\` already exists. Ask the user whether to add to it (mode 'append'), ` +
-              "replace its features (mode 'overwrite'), or use another ID."
+          : `A datasource \`${input.datasource}\` already exists. ${ASK_USER}`
       );
     }
     if (response.status >= 500) {
@@ -360,7 +363,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     reason: string,
     started: number
   ): Promise<CallToolResult> {
-    const failed = `Creating datasource \`${datasource}\` failed (${reason.replace(/\.$/, '')}), and nothing was uploaded.`;
+    const failed = `Creating datasource \`${datasource}\` failed (${trimPeriod(reason)}), and nothing was uploaded.`;
     switch (await this.lookUp(base, started)) {
       case 'missing':
         return errorResult(
@@ -372,8 +375,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
         );
       case 'data':
         return errorResult(
-          `${failed} A datasource \`${datasource}\` with data already exists. Ask the user whether to add to it ` +
-            "(mode 'append'), replace its features (mode 'overwrite'), or use another ID."
+          `${failed} A datasource \`${datasource}\` with data already exists. ${ASK_USER}`
         );
       default:
         return errorResult(
@@ -382,7 +384,6 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     }
   }
 
-  /** Whether a datasource exists and holds any data. */
   private async lookUp(
     base: URL,
     started: number
@@ -412,7 +413,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
       ? `Sending the data took longer than ${MAX_WAIT_SECONDS} seconds, so it was stopped and nothing was uploaded ` +
         `to \`${input.datasource}\`. It is too large to send in one call on this connection: try a smaller file, or ` +
         'split the data and append it in parts.'
-      : `Uploading to \`${input.datasource}\` failed (${reasonOf(error).replace(/\.$/, '')}) before all the data was ` +
+      : `Uploading to \`${input.datasource}\` failed (${trimPeriod(reasonOf(error))}) before all the data was ` +
         "sent, so nothing was uploaded. It's safe to try again.";
     return errorResult(
       created
@@ -435,7 +436,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
         ? "Uploading the same data again with mode 'overwrite' is safe."
         : 'Ask the user before uploading the same data again: if this upload went through, appending again would add the features twice.';
     return errorResult(
-      `${lead} (${reason.replace(/\.$/, '')}), and it's unknown whether the upload went through. ${next}`
+      `${lead} (${trimPeriod(reason)}), and it's unknown whether the upload went through. ${next}`
     );
   }
 
@@ -450,7 +451,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     const message = await this.getErrorMessage(response);
     if (response.status === 422) {
       return errorResult(
-        `The Datasources API can't ingest this data: ${message.replace(/\.$/, '')}.${emptyNote}`
+        `The Datasources API can't ingest this data: ${trimPeriod(message)}.${emptyNote}`
       );
     }
     const result = failure(

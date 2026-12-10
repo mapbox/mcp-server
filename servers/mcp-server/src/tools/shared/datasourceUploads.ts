@@ -4,7 +4,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { HttpRequest } from '../../utils/types.js';
-import { failure } from './datasources.js';
+import { errorText, failure, trimPeriod } from './datasources.js';
 
 /** The longest a tool call runs before returning, under the MCP SDK's 60 s default request timeout. */
 export const MAX_WAIT_SECONDS = 45;
@@ -155,7 +155,7 @@ export function describeUploadStatus(
   waitedSeconds: number
 ): string {
   const subject = `Upload ${status.upload_id} to \`${status.datasource}\``;
-  const reason = (status.error ?? 'no reason given').replace(/\.$/, '');
+  const reason = trimPeriod(status.error ?? 'no reason given');
   if (status.status === 'failed') {
     return `${subject} failed: ${reason}.`;
   }
@@ -195,7 +195,7 @@ export function describeUploadStatus(
         ? ` For example: ${w.examples.join(', ')}.`
         : '';
       lines.push(
-        `- ${w.code} (${w.effect}, ${w.count}): ${w.message.replace(/\.$/, '')}.${examples}`
+        `- ${w.code} (${w.effect}, ${w.count}): ${trimPeriod(w.message)}.${examples}`
       );
     }
   }
@@ -257,7 +257,7 @@ export async function waitForUpload(params: {
             ? error.message
             : String(error);
       return {
-        error: `Checking upload ${params.uploadId} failed (${reason.replace(/\.$/, '')}).`
+        error: `Checking upload ${params.uploadId} failed (${trimPeriod(reason)}).`
       };
     }
     if (!state) {
@@ -293,10 +293,4 @@ export async function waitForUpload(params: {
     await params.sleep(Math.min(interval, remaining));
     interval = Math.min(interval + 500, 3000);
   }
-}
-
-/** The text of an error result. */
-export function errorText(result: CallToolResult): string {
-  const block = result.content[0];
-  return block?.type === 'text' ? block.text : '';
 }

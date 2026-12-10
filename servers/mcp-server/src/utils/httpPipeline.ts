@@ -147,9 +147,7 @@ export class RetryPolicy implements HttpPolicy {
       if (response.ok || (response.status < 500 && response.status !== 429)) {
         return response;
       }
-      // A POST that failed with a 5xx may still have taken effect, such as an
-      // upload that was queued, and retrying a 429 within the window resends a
-      // body of up to 300 MB to be refused again.
+      // A POST that failed may still have taken effect, and a 429 would refuse its resent body too.
       if (
         !IDEMPOTENT_METHODS.has(method) &&
         !(init as TracedRequestInit).retrySafe
