@@ -50,7 +50,12 @@ export const RecipeLayersSchema = z
 export const RecipeSchema = z
   .record(z.string(), z.unknown())
   .describe(
-    'A complete MTS recipe, for what layers alone cannot express. Every layer source must be mapbox://datasource/{account}/{datasource}.'
+    'A complete MTS recipe, for what layers alone cannot express. Every layer source must be ' +
+      'mapbox://datasource/{account}/{datasource}, and every layer needs minzoom and maxzoom (0-16). Common ' +
+      'options per layer: features.filter (an expression, e.g. ["==", ["get", "name"], "City Park"]), ' +
+      'features.attributes.allowed_output (properties to keep), features.simplification (0-4096, default 4; ' +
+      'lower keeps more detail). Spec: https://docs.mapbox.com/mapbox-tiling-service/recipe-specification/vector/ ' +
+      "If unsure of an option, don't guess: the user can edit the recipe in Data Workbench, linked from the results."
   );
 
 export type RecipeLayers = z.infer<typeof RecipeLayersSchema>;
