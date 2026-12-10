@@ -415,7 +415,13 @@ describe('UploadDatasourceTool', () => {
         if (!path.endsWith('/trails')) return undefined;
         return method === 'POST'
           ? { status: 409, body: { message: 'Conflict' } }
-          : { status: 200, body: { initial_version: '7', branches: [{}] } };
+          : {
+              status: 200,
+              body: {
+                initial_version: '7',
+                branches: [{ name: 'main', version: '7' }]
+              }
+            };
       }
     );
     const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
@@ -686,6 +692,34 @@ describe('UploadDatasourceTool', () => {
     expect(calls(mockHttpRequest).some((c) => c.includes('undefined'))).toBe(
       false
     );
+  });
+
+  it('treats an upload_id the status tool would refuse as unreadable', async () => {
+    const { httpRequest, mockHttpRequest } = setup(undefined, (method, path) =>
+      method === 'POST' && path.endsWith('/uploads')
+        ? { status: 202, body: { upload_id: '../x', status: 'committed' } }
+        : undefined
+    );
+    const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
+      { datasource: 'trails', mode: 'append', geojson: GEOJSON },
+      hosted
+    );
+    expect(textOf(result)).toContain("its upload_id couldn't be read");
+    expect(calls(mockHttpRequest).some((c) => c.includes('/x'))).toBe(false);
+  });
+
+  it('says a just-created datasource exists when an upload_id is unreadable', async () => {
+    const { httpRequest } = setup(undefined, (method, path) =>
+      method === 'POST' && path.endsWith('/uploads')
+        ? { status: 202, body: { status: 'committed' } }
+        : undefined
+    );
+    const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
+      { datasource: 'trails', mode: 'create', geojson: GEOJSON },
+      hosted
+    );
+    expect(textOf(result)).toMatch(/^Created datasource `trails`\. /);
+    expect(textOf(result)).toContain("its upload_id couldn't be read");
   });
 
   it('reads again when a just-accepted upload is not found yet', async () => {

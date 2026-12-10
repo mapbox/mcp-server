@@ -3,7 +3,7 @@
 
 import z from 'zod';
 import { DATASOURCE_ID } from '../shared/datasources.js';
-import { WaitSecondsSchema } from '../shared/datasourceUploads.js';
+import { UPLOAD_ID, WaitSecondsSchema } from '../shared/datasourceUploads.js';
 
 export const GetDatasourceUploadInputSchema = z.object({
   datasource: z
@@ -12,7 +12,7 @@ export const GetDatasourceUploadInputSchema = z.object({
     .describe('The datasource the upload went to.'),
   upload_id: z
     .string()
-    .guid()
+    .regex(UPLOAD_ID, 'Use the upload_id that upload_datasource_tool returned.')
     .describe('The upload_id that upload_datasource_tool returned.'),
   wait_seconds: WaitSecondsSchema
 });

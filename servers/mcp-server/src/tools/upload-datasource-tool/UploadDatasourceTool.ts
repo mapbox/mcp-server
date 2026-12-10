@@ -11,6 +11,7 @@ import type { HttpRequest } from '../../utils/types.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import {
   NO_ACCOUNT,
+  hasData,
   datasourcesUrl,
   errorResult,
   failure
@@ -18,6 +19,7 @@ import {
 import {
   MAX_WAIT_SECONDS,
   READ_CUTOFF_MS,
+  UPLOAD_ID,
   defaultSleep,
   describeUploadStatus,
   errorText,
@@ -186,10 +188,11 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     } catch {
       // Unreadable, like a missing upload_id.
     }
-    if (typeof uploadId !== 'string' || uploadId === '') {
+    if (typeof uploadId !== 'string' || !UPLOAD_ID.test(uploadId)) {
       return errorResult(
-        `The upload to \`${input.datasource}\` was accepted, but its upload_id couldn't be read. Don't upload the ` +
-          'same data again: it is being ingested.'
+        (created ? `Created datasource \`${input.datasource}\`. ` : '') +
+          `The upload to \`${input.datasource}\` was accepted, but its upload_id couldn't be read. Don't upload ` +
+          'the same data again: it is being ingested.'
       );
     }
 
@@ -390,13 +393,11 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
       });
       if (response.status === 404) return 'missing';
       if (!response.ok) return 'unknown';
-      const detail = (await response.json()) as {
-        initial_version: string | null;
-        branches: unknown[];
-      };
-      return detail.initial_version === null && detail.branches.length === 0
-        ? 'empty'
-        : 'data';
+      return hasData(
+        (await response.json()) as { branches?: { name: string }[] }
+      )
+        ? 'data'
+        : 'empty';
     } catch {
       return 'unknown';
     }

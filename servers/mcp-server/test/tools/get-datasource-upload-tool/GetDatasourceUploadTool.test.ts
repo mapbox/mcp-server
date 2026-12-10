@@ -127,8 +127,8 @@ describe('GetDatasourceUploadTool', () => {
     );
   });
 
-  it('accepts an upload_id in UUID form whatever its version bits', async () => {
-    const id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  it('accepts any upload_id the upload tool can hand back', async () => {
+    const id = 'upload_7Hq-2';
     const { httpRequest } = setup([
       { status: 200, body: { upload_id: id, status: 'completed' } }
     ]);
@@ -139,7 +139,7 @@ describe('GetDatasourceUploadTool', () => {
     expect(result.isError).toBeFalsy();
   });
 
-  it('rejects an upload_id that is not a UUID', async () => {
+  it('rejects an upload_id that could change the path', async () => {
     const { httpRequest, mockHttpRequest } = setup([]);
     const result = await new GetDatasourceUploadTool({
       httpRequest,

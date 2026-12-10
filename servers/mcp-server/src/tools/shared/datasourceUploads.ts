@@ -12,6 +12,9 @@ export const MAX_WAIT_SECONDS = 45;
 /** When a status read still running is given up, so the call returns before the client times out. */
 export const READ_CUTOFF_MS = 50_000;
 
+/** The upload IDs both upload tools accept: safe to put in a URL path as they are. */
+export const UPLOAD_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
 export const WaitSecondsSchema = z
   .number()
   .int()
