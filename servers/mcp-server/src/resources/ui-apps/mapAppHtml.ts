@@ -836,8 +836,9 @@ ${MAP_APP_TOOLS_JS}
   }
 
   // A tileset's layers share one vector source.
+  var TILESET_SOURCE = 'tileset:';
   function sourceIdOf(layer) {
-    return layer.tileset ? 'tileset:' + layer.tileset : layer.id;
+    return layer.tileset ? TILESET_SOURCE + layer.tileset : layer.id;
   }
 
   function addSourceOf(layer) {
@@ -1271,7 +1272,7 @@ ${MAP_APP_TOOLS_JS}
     });
     if (Object.keys(pending).length === 0) return;
     var bbox = bboxAccumulator();
-    var name = function(sourceId) { return sourceId.slice('tileset:'.length); };
+    var name = function(sourceId) { return sourceId.slice(TILESET_SOURCE.length); };
     tilesetWatch = {
       onData: function(e) {
         var wanted = pending[e.sourceId];
