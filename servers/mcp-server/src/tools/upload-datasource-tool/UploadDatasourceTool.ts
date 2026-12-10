@@ -393,11 +393,9 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
       });
       if (response.status === 404) return 'missing';
       if (!response.ok) return 'unknown';
-      return hasData(
-        (await response.json()) as { branches?: { name: string }[] }
-      )
-        ? 'data'
-        : 'empty';
+      const detail = (await response.json()) as { branches?: unknown };
+      if (!Array.isArray(detail.branches)) return 'unknown';
+      return hasData({ branches: detail.branches }) ? 'data' : 'empty';
     } catch {
       return 'unknown';
     }

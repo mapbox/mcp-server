@@ -437,6 +437,38 @@ describe('UploadDatasourceTool', () => {
     ]);
   });
 
+  it("asks the user when a taken ID's detail has no branch list", async () => {
+    const { httpRequest } = setup(undefined, (method, path) => {
+      if (!path.endsWith('/trails')) return undefined;
+      return method === 'POST'
+        ? { status: 409, body: { message: 'Conflict' } }
+        : { status: 200, body: { id: 'trails' } };
+    });
+    const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
+      { datasource: 'trails', mode: 'create', geojson: GEOJSON },
+      hosted
+    );
+    expect(textOf(result)).toContain('Ask the user');
+    expect(textOf(result)).not.toContain('is empty');
+  });
+
+  it('counts any branch as data when a taken ID is looked up', async () => {
+    const { httpRequest } = setup(undefined, (method, path) => {
+      if (!path.endsWith('/trails')) return undefined;
+      return method === 'POST'
+        ? { status: 409, body: { message: 'Conflict' } }
+        : {
+            status: 200,
+            body: { branches: [{ name: 'draft', version: '7' }] }
+          };
+    });
+    const result = await new UploadDatasourceTool({ httpRequest, sleep }).run(
+      { datasource: 'trails', mode: 'create', geojson: GEOJSON },
+      hosted
+    );
+    expect(textOf(result)).toContain('Ask the user');
+  });
+
   it('says to append when a taken ID is an empty datasource', async () => {
     const { httpRequest, mockHttpRequest } = setup(undefined, (method, path) =>
       method === 'POST' && path.endsWith('/trails')
