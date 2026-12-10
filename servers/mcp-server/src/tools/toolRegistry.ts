@@ -8,6 +8,7 @@ import { CreateTilesetTool } from './create-tileset-tool/CreateTilesetTool.js';
 import { UpdateTilesetRecipeTool } from './update-tileset-recipe-tool/UpdateTilesetRecipeTool.js';
 import { PublishTilesetTool } from './publish-tileset-tool/PublishTilesetTool.js';
 import { GetTilesetJobTool } from './get-tileset-job-tool/GetTilesetJobTool.js';
+import { DeleteTilesetTool } from './delete-tileset-tool/DeleteTilesetTool.js';
 import { ListDatasourcesTool } from './list-datasources-tool/ListDatasourcesTool.js';
 import { GetDatasourceTool } from './get-datasource-tool/GetDatasourceTool.js';
 import { QueryDatasourceTool } from './query-datasource-tool/QueryDatasourceTool.js';
@@ -63,6 +64,7 @@ export const CORE_TOOLS = [
   new UpdateTilesetRecipeTool({ httpRequest }),
   new PublishTilesetTool({ httpRequest }),
   new GetTilesetJobTool({ httpRequest }),
+  new DeleteTilesetTool({ httpRequest }),
   new ListDatasourcesTool({ httpRequest }),
   new GetDatasourceTool({ httpRequest }),
   new QueryDatasourceTool({ httpRequest }),

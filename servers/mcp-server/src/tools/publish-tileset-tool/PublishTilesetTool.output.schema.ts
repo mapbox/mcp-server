@@ -9,6 +9,7 @@ export const PublishTilesetOutputSchema = z.object({
   status: z
     .enum([
       'quoted',
+      'declined',
       'planning',
       'no_work',
       'publishing',
@@ -17,7 +18,7 @@ export const PublishTilesetOutputSchema = z.object({
       'superseded'
     ])
     .describe(
-      'quoted: a cost to confirm; planning: the quote is still being worked out, call again; no_work: maps already show this recipe; publishing: the job is running, check on it, never publish again; published, failed or superseded: how the job ended'
+      'quoted: a cost to confirm; declined: the user turned the publish down; planning: the quote is still being worked out, call again; no_work: maps already show this recipe; publishing: the job is running, check on it, never publish again; published, failed or superseded: how the job ended'
     ),
   cu: z
     .number()
