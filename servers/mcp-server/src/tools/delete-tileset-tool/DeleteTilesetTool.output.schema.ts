@@ -4,5 +4,8 @@
 import { z } from 'zod';
 
 export const DeleteTilesetOutputSchema = z.object({
-  deleted: z.string().describe('The deleted tileset, account.id')
+  tileset: z.string().describe('The tileset, account.id'),
+  deleted: z
+    .boolean()
+    .describe('False when the user turned the delete down in the app')
 });

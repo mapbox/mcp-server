@@ -22,6 +22,7 @@ import {
   type DeleteTilesetInput
 } from './DeleteTilesetTool.input.schema.js';
 import { DeleteTilesetOutputSchema } from './DeleteTilesetTool.output.schema.js';
+import { confirmInApp } from '../shared/confirmInApp.js';
 
 export class DeleteTilesetTool extends MapboxApiBasedTool<
   typeof DeleteTilesetInputSchema,
@@ -54,6 +55,20 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
   ): Promise<CallToolResult> {
     const id = fullTilesetId(accessToken, input.tileset);
     if (!id) return errorResult(NO_ACCOUNT);
+    const confirmation = await confirmInApp(
+      this.activeServer,
+      `Delete tileset ${id}? Maps and styles using it stop showing it, and it can't be undone. Its datasources are kept.`,
+      'Delete this tileset'
+    );
+    if (confirmation === 'declined') {
+      return okResult(
+        `The user declined deleting \`${id}\`; nothing was deleted.`,
+        {
+          tileset: id,
+          deleted: false
+        }
+      );
+    }
     const response = await this.httpRequest(
       tilesetsUrl(accessToken, id).toString(),
       { method: 'DELETE' }
@@ -67,6 +82,9 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
         WRITE_SCOPES
       );
     }
-    return okResult(`Deleted tileset \`${id}\`.`, { deleted: id });
+    return okResult(`Deleted tileset \`${id}\`.`, {
+      tileset: id,
+      deleted: true
+    });
   }
 }

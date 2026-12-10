@@ -6,32 +6,37 @@ import { DATASOURCE_ID } from './datasources.js';
 
 export const RecipeLayersSchema = z
   .array(
-    z.object({
-      datasource: z
-        .string()
-        .regex(
-          DATASOURCE_ID,
-          'Use letters, digits, hyphens and underscores only.'
-        )
-        .describe("A datasource in the user's account"),
-      layer: z
-        .string()
-        .regex(/^[a-zA-Z0-9_-]{1,64}$/)
-        .optional()
-        .describe(
-          'The layer name styles use for these features; defaults to the datasource ID'
-        ),
-      minzoom: z.number().int().min(0).max(16).default(0),
-      maxzoom: z
-        .number()
-        .int()
-        .min(0)
-        .max(16)
-        .default(10)
-        .describe(
-          'Highest zoom with tiles of their own; above it, maps overzoom them. Each zoom level up costs about four times as much to publish.'
-        )
-    })
+    z
+      .object({
+        datasource: z
+          .string()
+          .regex(
+            DATASOURCE_ID,
+            'Use letters, digits, hyphens and underscores only.'
+          )
+          .describe("A datasource in the user's account"),
+        layer: z
+          .string()
+          .regex(/^[a-zA-Z0-9_-]{1,64}$/)
+          .optional()
+          .describe(
+            'The layer name styles use for these features; defaults to the datasource ID'
+          ),
+        minzoom: z.number().int().min(0).max(16).default(0),
+        maxzoom: z
+          .number()
+          .int()
+          .min(0)
+          .max(16)
+          .default(10)
+          .describe(
+            'Highest zoom with tiles of their own; above it, maps overzoom them. Each zoom level up costs about four times as much to publish.'
+          )
+      })
+      .refine(
+        (l) => l.minzoom <= l.maxzoom,
+        'minzoom must not be above maxzoom.'
+      )
   )
   .min(1)
   .max(20)
@@ -53,7 +58,8 @@ export type Recipe = Record<string, unknown>;
 
 export const RecipeInputSchema = z.object({
   layers: RecipeLayersSchema.optional().describe(
-    'The datasources to tile, one layer each. Give this or recipe.'
+    'The datasources to tile, one layer each, replacing any recipe the tileset has, filters and other options ' +
+      'included. Give this or recipe.'
   ),
   recipe: RecipeSchema.optional()
 });

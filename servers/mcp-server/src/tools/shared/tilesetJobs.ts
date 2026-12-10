@@ -33,7 +33,7 @@ export interface ApiJob {
   id: string;
   stage: string;
   version?: string;
-  errors: string[];
+  errors?: string[];
   warnings?: string[];
   created: number;
   completed: number | null;
@@ -85,7 +85,7 @@ export function toJob(tileset: string, job: ApiJob): Job {
     done: DONE.has(job.stage),
     version: job.version,
     cu: job.cu,
-    errors: job.errors,
+    errors: job.errors ?? [],
     warnings: job.warnings ?? []
   };
 }

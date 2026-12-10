@@ -27,6 +27,7 @@ import {
   tilesetsUrl
 } from '../shared/tilesets.js';
 import { BILLING, COST_NOTE } from '../shared/tilesetPricing.js';
+import { confirmInApp } from '../shared/confirmInApp.js';
 import {
   describeJob,
   latestJobPath,
@@ -58,8 +59,6 @@ const MIN_PLANNING_WAIT_MS = 500;
 
 type RunningJob = { id?: string } | 'unknown';
 
-type Confirmation = 'confirmed' | 'declined' | 'not-asked';
-
 interface Call {
   tileset: string;
   accessToken: string;
@@ -76,8 +75,9 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     "user's account, so the user must agree to the estimated cost first. Without quote_id the tool quotes the " +
     'cost in processing units (CU); where the app can ask the user directly, it does and publishes if they ' +
     'agree. Otherwise it publishes nothing and returns a quote_id: tell the user the cost, and only once they ' +
-    `agree, call again with that quote_id. ${COST_NOTE} The job runs in the background: the tool waits up to ` +
-    'wait_seconds, then returns its status; check on it later with get_tileset_job_tool.';
+    `agree, call again with that quote_id. ${COST_NOTE} The job runs in the background: with a quote_id the ` +
+    'tool waits up to wait_seconds for it, and after an in-app confirmation it returns once the job starts; ' +
+    'check on a running job with get_tileset_job_tool.';
   annotations = {
     title: 'Publish Tileset',
     readOnlyHint: false,
@@ -112,7 +112,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     const call = { tileset, accessToken, started: Date.now() };
     return input.quote_id
       ? this.publish(call, input.quote_id, input.wait_seconds)
-      : this.quote(call, input.wait_seconds);
+      : this.quote(call);
   }
 
   private request(call: Call, path: string, init: TracedRequestInit = {}) {
@@ -122,16 +122,8 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     });
   }
 
-  private async quote(
-    call: Call,
-    waitSeconds: number
-  ): Promise<CallToolResult> {
+  private async quote(call: Call): Promise<CallToolResult> {
     const name = `\`${call.tileset}\``;
-    const retryLater = (why: string) =>
-      result(
-        { tileset: call.tileset, status: 'planning' },
-        `No quote for publishing ${name} yet (${why}). Nothing was published; call again in a few seconds.`
-      );
     const deadline = call.started + MAX_WAIT_SECONDS * 1000;
     for (;;) {
       let response: Response;
@@ -150,13 +142,13 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
             READ_SCOPES
           );
         }
-        quote = (await response.json()) as Quote;
+        quote = ((await response.json()) ?? {}) as Quote;
       } catch (error) {
-        return retryLater(trimPeriod(reasonOf(error)));
+        return quoteFailed(name, trimPeriod(reasonOf(error)));
       }
       const { status, cu, id, message } = quote;
       if (status === 'ready' && typeof cu === 'number' && id) {
-        return this.quoted(call, { cu, id, message }, waitSeconds);
+        return this.quoted(call, { cu, id, message });
       }
       if (status === 'no_work') {
         return result(
@@ -170,21 +162,24 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
         );
       }
       if (status !== 'planning') {
-        return retryLater('the quote came back in an unexpected form');
+        return quoteFailed(name, 'the quote came back in an unexpected form');
       }
-      const wait = Math.max(quote.retry_after_ms || 0, MIN_PLANNING_WAIT_MS);
+      const retryAfter = Number(quote.retry_after_ms);
+      const wait = Math.max(
+        Number.isFinite(retryAfter) ? retryAfter : 0,
+        MIN_PLANNING_WAIT_MS
+      );
       if (Date.now() + wait > deadline) {
-        return retryLater('the cost is still being worked out');
+        return result(
+          { tileset: call.tileset, status: 'planning' },
+          `The cost of publishing ${name} is still being worked out. Nothing was published; call again in a few seconds.`
+        );
       }
       await this.sleep(wait);
     }
   }
 
-  private async quoted(
-    call: Call,
-    quote: ReadyQuote,
-    waitSeconds: number
-  ): Promise<CallToolResult> {
+  private async quoted(call: Call, quote: ReadyQuote): Promise<CallToolResult> {
     const running = await this.runningJob(call);
     const cost = (name: string) =>
       `Publishing ${name} is estimated at ${quote.cu} CU, billed to the account.` +
@@ -205,62 +200,27 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     };
     const name = `\`${call.tileset}\``;
     switch (
-      await this.confirmWithUser(`${cost(call.tileset)}\n\n${BILLING}.`)
+      await confirmInApp(
+        this.activeServer,
+        `${cost(call.tileset)}\n\n${BILLING}`,
+        'Publish and pay this cost'
+      )
     ) {
       case 'confirmed':
-        // Asking the user can take most of the call's time budget, so the publish starts a new one.
-        return this.publish(
-          { ...call, started: Date.now() },
-          quote.id,
-          waitSeconds
-        );
+        // The user may have taken most of the client's timeout to answer, so the publish gets a fresh
+        // budget and returns once the job is accepted, leaving the wait to get_tileset_job_tool.
+        return this.publish({ ...call, started: Date.now() }, quote.id, 0);
       case 'declined':
         return result(
           { ...output, status: 'declined', quote_id: undefined },
           `The user declined publishing ${name}; nothing was published.`
         );
-      case 'not-asked':
+      case 'unavailable':
         return result(
           output,
           `${cost(name)} Nothing was published. ${COST_NOTE} Tell the user the cost; only once they agree, ` +
             `call again with quote_id "${quote.id}".`
         );
-    }
-  }
-
-  /**
-   * Where the client supports elicitation, the user confirms the cost in the app rather than through the
-   * model. A prompt that fails counts as declined, so nothing is billed that the user didn't see.
-   */
-  private async confirmWithUser(message: string): Promise<Confirmation> {
-    const server = this.activeServer;
-    if (
-      !server ||
-      server.server.getClientCapabilities?.()?.elicitation === undefined
-    ) {
-      return 'not-asked';
-    }
-    try {
-      const reply = await server.server.elicitInput({
-        mode: 'form',
-        message,
-        requestedSchema: {
-          type: 'object',
-          properties: {
-            publish: {
-              type: 'boolean',
-              title: 'Publish and pay this cost',
-              default: false
-            }
-          },
-          required: ['publish']
-        }
-      });
-      return reply.action === 'accept' && reply.content?.publish === true
-        ? 'confirmed'
-        : 'declined';
-    } catch {
-      return 'declined';
     }
   }
 
@@ -301,7 +261,13 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       );
     }
     // The API documents a 503 as nothing published; any other 5xx may come after the job was submitted.
-    if (response.status >= 500 && response.status !== 503) {
+    if (response.status === 503) {
+      return errorResult(
+        `Nothing was published: ${name} couldn't be published right now (${trimPeriod(await tilesetsErrorMessage(response))}). ` +
+          'Get a new quote in a little while and confirm its cost with the user.'
+      );
+    }
+    if (response.status >= 500) {
       return unknownOutcome(name, await tilesetsErrorMessage(response));
     }
     if (!response.ok) {
@@ -312,21 +278,21 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
         WRITE_SCOPES
       );
     }
-    let body: { jobId?: string | null; version?: string };
+    let body: { jobId?: unknown; version?: string } | null;
     try {
       body = (await response.json()) as typeof body;
     } catch (error) {
       return unknownOutcome(name, reasonOf(error));
     }
-    const { jobId, version } = body;
-    if (jobId === undefined) {
-      return unknownOutcome(name, 'the response named no job');
-    }
+    const { jobId, version } = body ?? {};
     if (jobId === null) {
       return result(
         { tileset: call.tileset, status: 'no_work' },
         `Nothing to publish: maps already show version ${version} of ${name}.`
       );
+    }
+    if (typeof jobId !== 'string' || !jobId) {
+      return unknownOutcome(name, 'the response named no job');
     }
 
     const job = await waitForJob({
@@ -358,6 +324,12 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       isError: job.stage === 'failed'
     };
   }
+}
+
+function quoteFailed(name: string, reason: string): CallToolResult {
+  return errorResult(
+    `Couldn't get a quote for publishing ${name} (${reason}). Nothing was published; call again in a few seconds.`
+  );
 }
 
 function unknownOutcome(name: string, reason: string): CallToolResult {
