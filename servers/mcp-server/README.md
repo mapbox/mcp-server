@@ -611,7 +611,7 @@ Turn the user's datasources into vector tilesets that maps and styles draw, with
 
 Tilesets made here have the same shape as Data Workbench's, so results link to the tileset in [Data Workbench](https://docs.mapbox.com/console-tools/data-workbench/), where the user previews changes before publishing, edits features or the recipe, and publishes.
 
-**Requirements**: listing needs `tilesets:list`. Reading a tileset or job, and quoting, need `tilesets:read` and `datasources:read`. Creating, changing the recipe, publishing and deleting need `tilesets:write` and `datasources:read`.
+**Requirements**: listing needs `tilesets:list`. Reading a tileset or job, and quoting, need `tilesets:read` and `datasources:read`. Creating, changing the recipe, publishing and deleting need `tilesets:write` and `datasources:read`; adding layers to a recipe also needs `tilesets:read`.
 
 **Example Usage**: "Make a tileset from my stores datasource and publish it."
 
