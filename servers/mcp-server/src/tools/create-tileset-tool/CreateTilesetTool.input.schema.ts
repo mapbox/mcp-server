@@ -21,7 +21,9 @@ export const CreateTilesetInputSchema = RecipeInputSchema.extend({
   visibility: z
     .enum(['private', 'public'])
     .default('private')
-    .describe('public lets any Mapbox token read its tiles.')
+    .describe(
+      "public lets anyone with a Mapbox token read the tiles, and so the datasources' features. Only make it public when the user asked."
+    )
 });
 
 export type CreateTilesetInput = z.infer<typeof CreateTilesetInputSchema>;

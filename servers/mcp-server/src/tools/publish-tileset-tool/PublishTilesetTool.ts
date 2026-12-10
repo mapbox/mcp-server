@@ -29,6 +29,7 @@ import {
 import {
   describeJob,
   latestJobPath,
+  publishStatus,
   toJob,
   waitForJob,
   type ApiJob
@@ -42,10 +43,19 @@ import {
   type PublishTilesetOutput
 } from './PublishTilesetTool.output.schema.js';
 
-type Quote =
-  | { status: 'ready'; cu: number; id: string; message?: string }
-  | { status: 'no_work'; message: string }
-  | { status: 'planning'; retry_after_ms: number };
+interface Quote {
+  status?: string;
+  cu?: number;
+  id?: string;
+  message?: string;
+  retry_after_ms?: number;
+}
+
+type ReadyQuote = { cu: number; id: string; message?: string };
+
+const MIN_PLANNING_WAIT_MS = 500;
+
+type RunningJob = { id?: string } | 'unknown';
 
 interface Call {
   tileset: string;
@@ -110,73 +120,95 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
 
   private async quote(call: Call): Promise<CallToolResult> {
     const name = `\`${call.tileset}\``;
+    const retryLater = (why: string) =>
+      result(
+        { tileset: call.tileset, status: 'planning' },
+        `No quote for publishing ${name} yet (${why}). Nothing was published; call again in a few seconds.`
+      );
+    const deadline = call.started + MAX_WAIT_SECONDS * 1000;
     for (;;) {
-      const response = await this.request(call, `${call.tileset}/quote`, {
-        method: 'POST',
-        retrySafe: true
-      });
-      if (response.status === 404) return noTileset(call.tileset);
-      if (!response.ok) {
-        return failure(
-          `Quoting a publish of ${name}`,
-          response,
-          await tilesetsErrorMessage(response),
-          READ_SCOPES
-        );
+      let response: Response;
+      let quote: Quote;
+      try {
+        response = await this.request(call, `${call.tileset}/quote`, {
+          method: 'POST',
+          retrySafe: true
+        });
+        if (response.status === 404) return noTileset(call.tileset);
+        if (!response.ok) {
+          return failure(
+            `Quoting a publish of ${name}`,
+            response,
+            await tilesetsErrorMessage(response),
+            READ_SCOPES
+          );
+        }
+        quote = (await response.json()) as Quote;
+      } catch (error) {
+        return retryLater(trimPeriod(reasonOf(error)));
       }
-      const quote = (await response.json()) as Quote;
-      if (quote.status === 'ready') {
-        const running = await this.runningJob(call);
-        const note = quote.message ? ` ${trimPeriod(quote.message)}.` : '';
-        const warning = running
-          ? ` A publish of ${name} is already running (job ${running}); publishing again is billed again.`
-          : '';
-        return result(
-          {
-            tileset: call.tileset,
-            status: 'quoted',
-            cu: quote.cu,
-            quote_id: quote.id,
-            message: quote.message,
-            running_job_id: running
-          },
-          `Publishing ${name} is estimated at ${quote.cu} CU, billed to the account.${note}${warning} Nothing ` +
-            `was published. Tell the user the cost; only once they agree, call again with quote_id "${quote.id}".`
-        );
+      const { status, cu, id, message } = quote;
+      if (status === 'ready' && typeof cu === 'number' && id) {
+        return this.quoted(call, { cu, id, message });
       }
-      if (quote.status === 'no_work') {
+      if (status === 'no_work') {
         return result(
           {
             tileset: call.tileset,
             status: 'no_work',
             cu: 0,
-            message: quote.message
+            message
           },
           `Nothing to publish: maps already show ${name}'s current recipe and data.`
         );
       }
-      const deadline = call.started + MAX_WAIT_SECONDS * 1000;
-      if (Date.now() + quote.retry_after_ms > deadline) {
-        return result(
-          { tileset: call.tileset, status: 'planning' },
-          `The cost of publishing ${name} is still being worked out. Call again in a few seconds.`
-        );
+      if (status !== 'planning') {
+        return retryLater('the quote came back in an unexpected form');
       }
-      await this.sleep(quote.retry_after_ms);
+      const wait = Math.max(quote.retry_after_ms || 0, MIN_PLANNING_WAIT_MS);
+      if (Date.now() + wait > deadline) {
+        return retryLater('the cost is still being worked out');
+      }
+      await this.sleep(wait);
     }
   }
 
-  /** The latest job, if it is still running; a failed read just leaves out the warning. */
-  private async runningJob(call: Call): Promise<string | undefined> {
+  private async quoted(call: Call, quote: ReadyQuote): Promise<CallToolResult> {
+    const name = `\`${call.tileset}\``;
+    const running = await this.runningJob(call);
+    const note = quote.message ? ` ${trimPeriod(quote.message)}.` : '';
+    const warning =
+      running === 'unknown'
+        ? ` It couldn't be checked whether a publish of ${name} is already running; check with get_tileset_tool before the user agrees.`
+        : running.id
+          ? ` A publish of ${name} is already running (job ${running.id}); publishing again is billed again.`
+          : '';
+    return result(
+      {
+        tileset: call.tileset,
+        status: 'quoted',
+        cu: quote.cu,
+        quote_id: quote.id,
+        message: quote.message,
+        running_job_id: running === 'unknown' ? undefined : running.id,
+        running_job_unknown: running === 'unknown' || undefined
+      },
+      `Publishing ${name} is estimated at ${quote.cu} CU, billed to the account.${note}${warning} Nothing ` +
+        `was published. Tell the user the cost; only once they agree, call again with quote_id "${quote.id}".`
+    );
+  }
+
+  private async runningJob(call: Call): Promise<RunningJob> {
     try {
       const response = await this.request(call, latestJobPath(call.tileset));
-      if (!response.ok) return undefined;
+      if (response.status === 404) return {};
+      if (!response.ok) return 'unknown';
       const [latest] = (await response.json()) as ApiJob[];
       return latest && !toJob(call.tileset, latest).done
-        ? latest.id
-        : undefined;
+        ? { id: latest.id }
+        : {};
     } catch {
-      return undefined;
+      return 'unknown';
     }
   }
 
@@ -214,11 +246,17 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
         WRITE_SCOPES
       );
     }
-    const { jobId, version } = (await response.json()) as {
-      jobId: string | null;
-      version?: string;
-    };
-    if (!jobId) {
+    let body: { jobId?: string | null; version?: string };
+    try {
+      body = (await response.json()) as typeof body;
+    } catch (error) {
+      return unknownOutcome(name, reasonOf(error));
+    }
+    const { jobId, version } = body;
+    if (jobId === undefined) {
+      return unknownOutcome(name, 'the response named no job');
+    }
+    if (jobId === null) {
       return result(
         { tileset: call.tileset, status: 'no_work' },
         `Nothing to publish: maps already show version ${version} of ${name}.`
@@ -236,7 +274,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     });
     const submitted: PublishTilesetOutput = {
       tileset: call.tileset,
-      status: 'submitted',
+      status: 'publishing',
       job_id: jobId
     };
     if ('error' in job) {
@@ -247,7 +285,10 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       );
     }
     return {
-      ...result({ ...submitted, job }, describeJob(job)),
+      ...result(
+        { ...submitted, status: publishStatus(job), job },
+        describeJob(job)
+      ),
       isError: job.stage === 'failed'
     };
   }

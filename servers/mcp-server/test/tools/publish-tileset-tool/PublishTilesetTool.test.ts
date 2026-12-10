@@ -242,10 +242,90 @@ describe('PublishTilesetTool', () => {
     );
     expect(result.isError).toBe(false);
     expect(structuredOf<PublishTilesetOutput>(result)).toMatchObject({
-      status: 'submitted',
+      status: 'publishing',
       job_id: 'job1'
     });
     expect(textOf(result)).toContain("don't publish again");
+  });
+
+  it('sets the status from how the job ended', async () => {
+    const { tool: t } = tool({
+      [PUBLISH]: {
+        status: 202,
+        body: { message: 'Processing', jobId: 'job1' }
+      },
+      [JOB]: { status: 200, body: apiJob('failed', { errors: ['bad'] }) }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(structuredOf<PublishTilesetOutput>(result).status).toBe('failed');
+  });
+
+  it('treats an accepted publish naming no job as an unknown outcome', async () => {
+    const { tool: t } = tool({
+      [PUBLISH]: { status: 202, body: { message: 'Processing' } }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(textOf(result)).toContain("It's unknown whether publishing");
+  });
+
+  it('treats an accepted publish with an unreadable body as an unknown outcome', async () => {
+    const { tool: t, mockHttpRequest } = tool({});
+    mockHttpRequest.mockResolvedValueOnce({
+      ok: true,
+      status: 202,
+      statusText: 'Accepted',
+      headers: new Headers(),
+      json: async () => {
+        throw new SyntaxError('Unexpected end of JSON input');
+      }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(textOf(result)).toContain("It's unknown whether publishing");
+  });
+
+  it('says when it could not check for a running publish', async () => {
+    const { tool: t } = tool({
+      [QUOTE]: ready,
+      [`GET ${TILESET}/jobs`]: { status: 500, body: { message: 'oops' } }
+    });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(structuredOf<PublishTilesetOutput>(result).running_job_unknown).toBe(
+      true
+    );
+    expect(textOf(result)).toContain("couldn't be checked whether a publish");
+  });
+
+  it('waits at least half a second between planning checks', async () => {
+    const { tool: t, sleep } = tool({
+      [QUOTE]: [{ status: 202, body: { status: 'planning' } }, ready]
+    });
+    await t.run({ tileset: 'trees' }, withToken);
+    expect(sleep).toHaveBeenCalledWith(500);
+  });
+
+  it('asks to quote again after an unexpected quote', async () => {
+    const { tool: t } = tool({
+      [QUOTE]: { status: 200, body: { status: 'weird' } }
+    });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(structuredOf<PublishTilesetOutput>(result).status).toBe('planning');
+  });
+
+  it('asks to quote again after a dropped quote request', async () => {
+    const { tool: t, mockHttpRequest } = tool({});
+    mockHttpRequest.mockRejectedValueOnce(new Error('socket hang up'));
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toContain('Nothing was published; call again');
   });
 
   it('rejects a malformed quote_id', async () => {

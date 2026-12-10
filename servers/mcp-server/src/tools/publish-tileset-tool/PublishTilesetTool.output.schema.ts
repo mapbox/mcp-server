@@ -7,9 +7,17 @@ import { JobSchema } from '../shared/tilesetJobs.js';
 export const PublishTilesetOutputSchema = z.object({
   tileset: z.string(),
   status: z
-    .enum(['quoted', 'planning', 'no_work', 'submitted'])
+    .enum([
+      'quoted',
+      'planning',
+      'no_work',
+      'publishing',
+      'published',
+      'failed',
+      'superseded'
+    ])
     .describe(
-      'quoted: a cost to confirm; planning: the quote is still being worked out, call again; no_work: maps already show this recipe; submitted: a publish job is running or done'
+      'quoted: a cost to confirm; planning: the quote is still being worked out, call again; no_work: maps already show this recipe; publishing: the job is running, check on it, never publish again; published, failed or superseded: how the job ended'
     ),
   cu: z
     .number()
@@ -25,6 +33,12 @@ export const PublishTilesetOutputSchema = z.object({
     .optional()
     .describe(
       'A publish of this tileset already running when quoted; publishing again is billed again'
+    ),
+  running_job_unknown: z
+    .boolean()
+    .optional()
+    .describe(
+      "True when it couldn't be checked whether a publish is already running"
     ),
   job_id: z.string().optional().describe('The submitted publish job'),
   job: JobSchema.optional()
