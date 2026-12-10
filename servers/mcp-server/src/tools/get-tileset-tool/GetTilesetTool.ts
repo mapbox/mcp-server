@@ -10,6 +10,7 @@ import {
   describeJob,
   describeTileset,
   fullTilesetId,
+  noTileset,
   tilesetsErrorMessage,
   tilesetsUrl,
   toJob,
@@ -65,7 +66,7 @@ export class GetTilesetTool extends MapboxApiBasedTool<
       read(`${id}/jobs?limit=1`)
     ]);
 
-    if (tileset.status === 404) return errorResult(`No tileset \`${id}\`.`);
+    if (tileset.status === 404) return noTileset(id);
     for (const response of [tileset, recipe, jobs]) {
       if (!response.ok && response.status !== 404) {
         return failure(

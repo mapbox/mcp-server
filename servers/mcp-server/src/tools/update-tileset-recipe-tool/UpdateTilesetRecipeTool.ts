@@ -8,6 +8,7 @@ import { NO_ACCOUNT, errorResult, failure } from '../shared/apiResults.js';
 import {
   WRITE_SCOPES,
   fullTilesetId,
+  noTileset,
   resolveRecipe,
   tilesetsErrorMessage,
   tilesetsUrl
@@ -63,7 +64,7 @@ export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
         body: JSON.stringify(resolved.recipe)
       }
     );
-    if (response.status === 404) return errorResult(`No tileset \`${id}\`.`);
+    if (response.status === 404) return noTileset(id);
     if (!response.ok) {
       return failure(
         `Updating the recipe of \`${id}\``,

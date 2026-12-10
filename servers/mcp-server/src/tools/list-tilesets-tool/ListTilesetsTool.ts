@@ -12,6 +12,7 @@ import {
   nextStart
 } from '../shared/apiResults.js';
 import {
+  LIST_SCOPE,
   describeTileset,
   tilesetsErrorMessage,
   tilesetsUrl,
@@ -68,7 +69,7 @@ export class ListTilesetsTool extends MapboxApiBasedTool<
         'Listing tilesets',
         response,
         await tilesetsErrorMessage(response),
-        'tilesets:list'
+        LIST_SCOPE
       );
     }
     const output: ListTilesetsOutput = {

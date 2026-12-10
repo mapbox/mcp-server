@@ -3,6 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  RecipeLayersSchema,
   fullTilesetId,
   recipeFor,
   resolveRecipe,
@@ -52,6 +53,19 @@ describe('tilesets helpers', () => {
       })
     ).toHaveProperty('error');
     expect(resolveRecipe(token, { recipe })).toEqual({ recipe });
+  });
+
+  it('rejects two layers with the same name', () => {
+    expect(
+      RecipeLayersSchema.safeParse([{ datasource: 'a' }, { datasource: 'a' }])
+        .success
+    ).toBe(false);
+    expect(
+      RecipeLayersSchema.safeParse([
+        { datasource: 'a' },
+        { datasource: 'a', layer: 'b' }
+      ]).success
+    ).toBe(true);
   });
 
   it('reports unpublished changes when preview and latest differ', () => {
