@@ -100,6 +100,9 @@ export class GetTilesetTool extends MapboxApiBasedTool<
         : 'No recipe yet.',
       output.latest_job
         ? `Latest publish: ${describeJob(output.latest_job)}`
+        : undefined,
+      output.workbench_url
+        ? `Preview, edit and publish in Data Workbench: ${output.workbench_url}`
         : undefined
     ]
       .filter(Boolean)

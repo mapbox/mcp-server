@@ -14,7 +14,9 @@ import {
   WRITE_SCOPES,
   fullTilesetId,
   tilesetsErrorMessage,
-  tilesetsUrl
+  tilesetsUrl,
+  workbenchHint,
+  workbenchUrl
 } from '../shared/tilesets.js';
 import { resolveRecipe } from '../shared/tilesetRecipes.js';
 import {
@@ -87,9 +89,13 @@ export class CreateTilesetTool extends MapboxApiBasedTool<
       );
     }
 
-    const output: CreateTilesetOutput = { id, recipe: resolved.recipe };
+    const output: CreateTilesetOutput = {
+      id,
+      workbench_url: workbenchUrl(id),
+      recipe: resolved.recipe
+    };
     return okResult(
-      `Created tileset \`${id}\`. Nothing is tiled yet: publish it with publish_tileset_tool, which quotes the cost first.`,
+      `Created tileset \`${id}\`. Nothing is tiled yet: publish it with publish_tileset_tool, which quotes the cost first.${workbenchHint(id)}`,
       output
     );
   }
