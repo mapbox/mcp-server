@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Bug Fixes
+
+- **`elevation_tool` backs off when terrain tiles answer 429 (#PR).** On the hosted server it failed 186 of 266 Claude calls over two days (76 users), every one with `Terrain tile request failed: 429 Too Many Requests`, while single-tile lookups such as `ground_location_tool` never got one. A path reads up to 48 tiles, eight at a time, and after the first 429 the other fetches kept going, each retried up to three times by the HTTP pipeline, so one call could send close to 200 requests. Now it fetches four tiles at a time, stops fetching once a tile fails, and after a 429 waits a second and retries once at the most detailed coarser zoom that needs at most a quarter of the tiles. The result reports the zoom and resolution it actually read, and a call that is still refused names the tile count and zoom in its error. A single tile isn't retried, since no coarser zoom needs fewer requests.
+
 ## 0.19.0 - 2026-12-03
 
 ### Features
