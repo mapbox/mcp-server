@@ -94,7 +94,9 @@ export class RenderMapTool extends BaseTool<
     'You can pass multiple refs to merge several datasets (e.g. a search ' +
     'result + a route) onto one map. ' +
     'Inline `layers`/`markers`/`legend` fields are also supported for ' +
-    'hand-composed payloads from raw GeoJSON. For a hand-composed POI marker ' +
+    'hand-composed payloads from raw GeoJSON. To draw a published tileset, such as ' +
+    "one of the user's, give a layer `tileset` (account.id) and `sourceLayer` instead of " +
+    '`data`. For a hand-composed POI marker ' +
     '(e.g. built from category_search_tool/search_and_geocode_tool/' +
     "place_details_tool output), set `markers[].id` to the place's mapbox_id " +
     '— this gets it the same auto-enriching results carousel (popularity ' +

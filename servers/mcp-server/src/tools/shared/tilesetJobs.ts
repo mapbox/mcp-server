@@ -94,7 +94,7 @@ export function describeJob(job: Job): string {
   const name = `\`${job.tileset}\``;
   if (SUCCEEDED.has(job.stage)) {
     const cost = job.cu === undefined ? '' : ` It used ${job.cu} CU.`;
-    return `Published ${name}: maps now show version ${job.version}.${cost}`;
+    return `Published ${name}: maps now show version ${job.version}.${cost} To see it, call render_map_tool with layers whose tileset is ${job.tileset} and sourceLayer is a layer name in its recipe.`;
   }
   if (job.stage === 'failed') {
     return `Publishing ${name} failed: ${job.errors.join('; ') || 'no reason given'}. Maps still show the previous version.`;
