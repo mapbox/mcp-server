@@ -11,25 +11,27 @@ import type { HttpRequest } from '../../utils/types.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import {
   NO_ACCOUNT,
-  datasourcesUrl,
   errorResult,
   errorText,
   failure,
-  hasData,
+  reasonOf,
   trimPeriod
-} from '../shared/datasources.js';
+} from '../shared/apiResults.js';
+import { datasourcesUrl, hasData } from '../shared/datasources.js';
 import {
   MAX_WAIT_SECONDS,
-  addParentVersion,
   budget,
   READ_CUTOFF_MS,
-  UPLOAD_ID,
   defaultSleep,
+  type Sleep
+} from '../shared/callBudget.js';
+import {
+  addParentVersion,
+  UPLOAD_ID,
   describeUploadStatus,
   toUploadStatus,
   uploadResult,
-  waitForUpload,
-  type Sleep
+  waitForUpload
 } from '../shared/datasourceUploads.js';
 import {
   UploadDatasourceInputSchema,
@@ -62,7 +64,8 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     'the upload produced, and any features that were dropped or changed on the way in. Tell the user about ' +
     'dropped features. If ingestion is still running, check on it later with get_datasource_upload_tool. ' +
     "If a result says it's unknown whether an upload went through, follow it: appending the same data again " +
-    'could add the features twice.';
+    'could add the features twice. Tilesets built from the datasource keep showing the old data until they are ' +
+    'published again with publish_tileset_tool.';
   annotations = {
     title: 'Upload Datasource',
     readOnlyHint: false,
@@ -465,13 +468,6 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     );
     return emptyNote ? errorResult(errorText(result) + emptyNote) : result;
   }
-}
-
-function reasonOf(error: unknown): string {
-  if (error instanceof Error && error.name === 'TimeoutError') {
-    return 'it took too long';
-  }
-  return error instanceof Error ? error.message : String(error);
 }
 
 function megabytes(bytes: number): string {

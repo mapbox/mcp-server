@@ -2,6 +2,13 @@
 // Licensed under the MIT License.
 
 // INSERT NEW TOOL IMPORT HERE
+import { ListTilesetsTool } from './list-tilesets-tool/ListTilesetsTool.js';
+import { GetTilesetTool } from './get-tileset-tool/GetTilesetTool.js';
+import { CreateTilesetTool } from './create-tileset-tool/CreateTilesetTool.js';
+import { UpdateTilesetRecipeTool } from './update-tileset-recipe-tool/UpdateTilesetRecipeTool.js';
+import { PublishTilesetTool } from './publish-tileset-tool/PublishTilesetTool.js';
+import { GetTilesetJobTool } from './get-tileset-job-tool/GetTilesetJobTool.js';
+import { DeleteTilesetTool } from './delete-tileset-tool/DeleteTilesetTool.js';
 import { ListDatasourcesTool } from './list-datasources-tool/ListDatasourcesTool.js';
 import { GetDatasourceTool } from './get-datasource-tool/GetDatasourceTool.js';
 import { QueryDatasourceTool } from './query-datasource-tool/QueryDatasourceTool.js';
@@ -51,6 +58,13 @@ import { httpRequest } from '../utils/httpPipeline.js';
  */
 export const CORE_TOOLS = [
   // INSERT NEW TOOL INSTANCE HERE
+  new ListTilesetsTool({ httpRequest }),
+  new GetTilesetTool({ httpRequest }),
+  new CreateTilesetTool({ httpRequest }),
+  new UpdateTilesetRecipeTool({ httpRequest }),
+  new PublishTilesetTool({ httpRequest }),
+  new GetTilesetJobTool({ httpRequest }),
+  new DeleteTilesetTool({ httpRequest }),
   new ListDatasourcesTool({ httpRequest }),
   new GetDatasourceTool({ httpRequest }),
   new QueryDatasourceTool({ httpRequest }),
