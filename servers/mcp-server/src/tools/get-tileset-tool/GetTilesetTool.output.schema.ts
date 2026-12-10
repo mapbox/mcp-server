@@ -2,7 +2,8 @@
 // Licensed under the MIT License.
 
 import { z } from 'zod';
-import { JobSchema, TilesetSummarySchema } from '../shared/tilesets.js';
+import { JobSchema } from '../shared/tilesetJobs.js';
+import { TilesetSummarySchema } from '../shared/tilesets.js';
 
 export const GetTilesetOutputSchema = TilesetSummarySchema.extend({
   recipe: z

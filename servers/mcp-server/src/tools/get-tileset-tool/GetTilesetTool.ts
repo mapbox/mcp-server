@@ -4,21 +4,29 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
-import { NO_ACCOUNT, errorResult, failure } from '../shared/apiResults.js';
+import {
+  NO_ACCOUNT,
+  errorResult,
+  failure,
+  okResult
+} from '../shared/apiResults.js';
 import {
   READ_SCOPES,
-  describeJob,
   describeTileset,
   fullTilesetId,
   noTileset,
   tilesetsErrorMessage,
   tilesetsUrl,
-  toJob,
   toTilesetSummary,
-  type ApiJob,
-  type ApiTileset,
-  type Recipe
+  type ApiTileset
 } from '../shared/tilesets.js';
+import {
+  describeJob,
+  latestJobPath,
+  toJob,
+  type ApiJob
+} from '../shared/tilesetJobs.js';
+import type { Recipe } from '../shared/tilesetRecipes.js';
 import {
   GetTilesetInputSchema,
   type GetTilesetInput
@@ -63,7 +71,7 @@ export class GetTilesetTool extends MapboxApiBasedTool<
     const [tileset, recipe, jobs] = await Promise.all([
       read(id),
       read(`${id}/recipe`),
-      read(`${id}/jobs?limit=1`)
+      read(latestJobPath(id))
     ]);
 
     if (tileset.status === 404) return noTileset(id);
@@ -96,10 +104,6 @@ export class GetTilesetTool extends MapboxApiBasedTool<
     ]
       .filter(Boolean)
       .join('\n');
-    return {
-      content: [{ type: 'text', text }],
-      structuredContent: output,
-      isError: false
-    };
+    return okResult(text, output);
   }
 }

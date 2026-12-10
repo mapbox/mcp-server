@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 import { z } from 'zod';
-import { RecipeInputSchema } from '../shared/tilesets.js';
+import { RecipeInputSchema } from '../shared/tilesetRecipes.js';
 
 export const CreateTilesetInputSchema = RecipeInputSchema.extend({
   tileset: z

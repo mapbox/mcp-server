@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 import { z } from 'zod';
-import { JobSchema } from '../shared/tilesets.js';
+import { JobSchema } from '../shared/tilesetJobs.js';
 
 export const PublishTilesetOutputSchema = z.object({
   tileset: z.string(),

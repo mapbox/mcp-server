@@ -9,7 +9,8 @@ import {
   NO_ACCOUNT,
   errorResult,
   failure,
-  nextStart
+  nextStart,
+  okResult
 } from '../shared/apiResults.js';
 import {
   LIST_SCOPE,
@@ -88,10 +89,6 @@ export class ListTilesetsTool extends MapboxApiBasedTool<
     ]
       .filter(Boolean)
       .join('\n\n');
-    return {
-      content: [{ type: 'text', text }],
-      structuredContent: output,
-      isError: false
-    };
+    return okResult(text, output);
   }
 }

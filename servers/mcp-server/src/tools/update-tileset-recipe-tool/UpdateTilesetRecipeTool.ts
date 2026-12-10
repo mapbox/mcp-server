@@ -4,15 +4,20 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
-import { NO_ACCOUNT, errorResult, failure } from '../shared/apiResults.js';
+import {
+  NO_ACCOUNT,
+  errorResult,
+  failure,
+  okResult
+} from '../shared/apiResults.js';
 import {
   WRITE_SCOPES,
   fullTilesetId,
   noTileset,
-  resolveRecipe,
   tilesetsErrorMessage,
   tilesetsUrl
 } from '../shared/tilesets.js';
+import { resolveRecipe } from '../shared/tilesetRecipes.js';
 import {
   UpdateTilesetRecipeInputSchema,
   type UpdateTilesetRecipeInput
@@ -75,15 +80,9 @@ export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
     }
 
     const output: UpdateTilesetRecipeOutput = { id, recipe: resolved.recipe };
-    return {
-      content: [
-        {
-          type: 'text',
-          text: `Updated the recipe of \`${id}\`. Maps show the change once it is published with publish_tileset_tool.`
-        }
-      ],
-      structuredContent: output,
-      isError: false
-    };
+    return okResult(
+      `Updated the recipe of \`${id}\`. Maps show the change once it is published with publish_tileset_tool.`,
+      output
+    );
   }
 }
