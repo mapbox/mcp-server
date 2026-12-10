@@ -20,6 +20,13 @@ export const PublishTilesetOutputSchema = z.object({
     .optional()
     .describe('Pass back once the user agrees to the cost'),
   message: z.string().optional().describe("The API's note on the quote"),
+  running_job_id: z
+    .string()
+    .optional()
+    .describe(
+      'A publish of this tileset already running when quoted; publishing again is billed again'
+    ),
+  job_id: z.string().optional().describe('The submitted publish job'),
   job: JobSchema.optional()
 });
 

@@ -35,7 +35,7 @@ describe('PublishTilesetTool', () => {
   it('only quotes without a quote_id, and asks for the user to agree', async () => {
     const { tool: t, calls, mockHttpRequest } = tool({ [QUOTE]: ready });
     const result = await t.run({ tileset: 'trees' }, withToken);
-    expect(calls()).toEqual([QUOTE]);
+    expect(calls()).toEqual([QUOTE, `GET ${TILESET}/jobs`]);
     expect(mockHttpRequest.mock.calls[0][1].retrySafe).toBe(true);
     expect(structuredOf<PublishTilesetOutput>(result)).toEqual({
       tileset: 'penny.trees',
@@ -172,6 +172,80 @@ describe('PublishTilesetTool', () => {
     );
     expect(textOf(result)).toContain("It's unknown whether publishing");
     expect(textOf(result)).toContain('billed twice');
+  });
+
+  it('warns when a publish of the tileset is already running', async () => {
+    const { tool: t } = tool({
+      [QUOTE]: ready,
+      [`GET ${TILESET}/jobs`]: { status: 200, body: [apiJob('queued')] }
+    });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(structuredOf<PublishTilesetOutput>(result).running_job_id).toBe(
+      'job1'
+    );
+    expect(textOf(result)).toContain(
+      'already running (job job1); publishing again is billed again'
+    );
+  });
+
+  it('says when the publish had nothing to do', async () => {
+    const { tool: t } = tool({
+      [PUBLISH]: {
+        status: 200,
+        body: { message: 'Nothing', jobId: null, version: 'v1' }
+      }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(structuredOf<PublishTilesetOutput>(result).status).toBe('no_work');
+    expect(textOf(result)).toContain('maps already show version v1');
+  });
+
+  it('treats a gateway error as an unknown outcome, but a 503 as nothing published', async () => {
+    const gateway = tool({
+      [PUBLISH]: { status: 502, body: { message: 'Bad Gateway' } }
+    });
+    expect(
+      textOf(
+        await gateway.tool.run(
+          { tileset: 'trees', quote_id: QUOTE_ID },
+          withToken
+        )
+      )
+    ).toContain("It's unknown whether publishing");
+    const unavailable = tool({
+      [PUBLISH]: { status: 503, body: { message: 'Try again shortly' } }
+    });
+    expect(
+      textOf(
+        await unavailable.tool.run(
+          { tileset: 'trees', quote_id: QUOTE_ID },
+          withToken
+        )
+      )
+    ).toContain('Publishing `penny.trees` failed: 503');
+  });
+
+  it('reports a submitted job, not an error, when reading it fails', async () => {
+    const { tool: t } = tool({
+      [PUBLISH]: {
+        status: 202,
+        body: { message: 'Processing', jobId: 'job1' }
+      },
+      [JOB]: { status: 500, body: { message: 'oops' } }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(result.isError).toBe(false);
+    expect(structuredOf<PublishTilesetOutput>(result)).toMatchObject({
+      status: 'submitted',
+      job_id: 'job1'
+    });
+    expect(textOf(result)).toContain("don't publish again");
   });
 
   it('rejects a malformed quote_id', async () => {

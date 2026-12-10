@@ -1,11 +1,18 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import { getUserNameFromToken } from '../../utils/jwtUtils.js';
 import type { HttpRequest } from '../../utils/types.js';
-import { NO_ACCOUNT, errorText, failure, trimPeriod } from './apiResults.js';
+import {
+  NO_ACCOUNT,
+  errorResult,
+  errorText,
+  failure,
+  trimPeriod
+} from './apiResults.js';
 import {
   MAX_WAIT_SECONDS,
   READ_CUTOFF_MS,
@@ -14,6 +21,7 @@ import {
 } from './callBudget.js';
 import { DATASOURCE_ID } from './datasources.js';
 
+export const LIST_SCOPE = 'tilesets:list';
 export const READ_SCOPES = 'tilesets:read and datasources:read';
 export const WRITE_SCOPES = 'tilesets:write and datasources:read';
 
@@ -35,6 +43,10 @@ export function fullTilesetId(
   if (tileset.includes('.')) return tileset;
   const account = getUserNameFromToken(accessToken);
   return account ? `${account}.${tileset}` : undefined;
+}
+
+export function noTileset(id: string): CallToolResult {
+  return errorResult(`No tileset \`${id}\`.`);
 }
 
 export function tilesetsUrl(accessToken: string, path: string): URL {
@@ -107,7 +119,13 @@ export const RecipeLayersSchema = z
     })
   )
   .min(1)
-  .max(20);
+  .max(20)
+  .refine(
+    (layers) =>
+      new Set(layers.map((l) => l.layer ?? l.datasource)).size ===
+      layers.length,
+    'Each layer needs its own name: set layer when two share a datasource.'
+  );
 
 export const RecipeSchema = z
   .record(z.string(), z.unknown())
@@ -131,12 +149,11 @@ export function resolveRecipe(
   input: z.infer<typeof RecipeInputSchema>
 ): { recipe: Recipe } | { error: string } {
   const { layers, recipe } = input;
-  if (!layers === !recipe) {
-    return { error: 'Give exactly one of layers and recipe.' };
-  }
-  if (recipe) return { recipe };
+  const ambiguous = { error: 'Give exactly one of layers and recipe.' };
+  if (recipe) return layers ? ambiguous : { recipe };
+  if (!layers) return ambiguous;
   const account = getUserNameFromToken(accessToken);
-  return account && layers
+  return account
     ? { recipe: recipeFor(account, layers) }
     : { error: NO_ACCOUNT };
 }
@@ -184,7 +201,7 @@ export const TilesetSummarySchema = z.object({
   unpublished_changes: z
     .boolean()
     .describe(
-      "Whether the recipe or its datasources changed since the last publish, so maps don't show them yet"
+      "Whether the recipe changed since the last publish, so maps don't show it yet. Changes to its datasources show up only in a publish quote."
     )
 });
 
@@ -285,9 +302,9 @@ export function describeJob(job: Job): string {
   return `Publishing ${name} is ${job.stage}. Check on it with get_tileset_job_tool and job_id ${job.job_id}.`;
 }
 
-export function jobResult(job: Job) {
+export function jobResult(job: Job): CallToolResult {
   return {
-    content: [{ type: 'text' as const, text: describeJob(job) }],
+    content: [{ type: 'text', text: describeJob(job) }],
     structuredContent: job,
     isError: job.stage === 'failed'
   };
@@ -308,7 +325,7 @@ export async function waitForJob(params: {
 }): Promise<Job | { error: string }> {
   const url = tilesetsUrl(
     params.accessToken,
-    `${params.tileset}/jobs/${encodeURIComponent(params.jobId)}`
+    `${params.tileset}/jobs/${params.jobId}`
   );
   let interval = 1000;
   for (;;) {
