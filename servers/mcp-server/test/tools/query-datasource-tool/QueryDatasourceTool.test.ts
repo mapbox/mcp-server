@@ -70,6 +70,8 @@ describe('QueryDatasourceTool', () => {
     expect(new URL(url).pathname).toBe('/db/v1/spatialquery');
     expect(new URL(url).searchParams.get('continue')).toBe('next-page');
     expect(init.method).toBe('POST');
+    // A query only reads, so a failed one can be sent again.
+    expect(init.retrySafe).toBe(true);
     expect(JSON.parse(init.body)).toEqual({
       datasource: { id: 'trails' },
       spatial: QUERY.spatial,

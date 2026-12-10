@@ -585,6 +585,17 @@ Query the user's own data, uploaded to Mapbox as datasources (for example throug
 
 **Example Usage**: "Which of my store locations are within 5 km of downtown Denver?"
 
+#### Datasource upload tools
+
+Upload the user's data to Mapbox as a datasource with the Datasources API:
+
+- `upload_datasource_tool` creates a datasource (`mode: "create"`), adds features to one (`"append"`), or replaces its features (`"overwrite"`). It takes the data as an inline GeoJSON FeatureCollection, or, only when the server runs locally over stdio on its own access token, as the path to a local file: GeoJSON, line-delimited or gzip-compressed GeoJSON, KML, GPX, FlatGeobuf and other common formats, up to 300 MB. Sending counts against the call's 45 seconds; if a file doesn't finish sending in time, the tool says nothing was uploaded. Ingestion runs in the background, so the tool waits for it until `wait_seconds` (default 20, at most 45) after the call started, sending time included, and returns the upload's status, the version it produced, and any features that were dropped or changed on the way in.
+- `get_datasource_upload_tool` checks on an upload that was still being ingested when `upload_datasource_tool` returned.
+
+**Requirements**: `upload_datasource_tool` needs the `datasources:write` and `datasources:read` scopes. `get_datasource_upload_tool` needs `datasources:read`.
+
+**Example Usage**: "Save these five store locations as a datasource called stores."
+
 # Development
 
 The repo is a [pnpm](https://pnpm.io) workspace, and this server is the package in `servers/mcp-server/`. Run `pnpm install` from the repo root, then the commands below from `servers/mcp-server/`.

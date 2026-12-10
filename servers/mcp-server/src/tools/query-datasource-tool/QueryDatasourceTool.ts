@@ -121,7 +121,9 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
     const response = await this.httpRequest(url.toString(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      // A query only reads, so a failed one can be sent again.
+      retrySafe: true
     });
 
     if (!response.ok) {

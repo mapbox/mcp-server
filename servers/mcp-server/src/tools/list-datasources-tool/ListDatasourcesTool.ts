@@ -9,7 +9,8 @@ import {
   datasourcesUrl,
   errorResult,
   errorText,
-  failure
+  failure,
+  hasData
 } from '../shared/datasources.js';
 import {
   ListDatasourcesInputSchema,
@@ -128,7 +129,7 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
           summaries[i] = {
             id,
             display_name,
-            empty: !branches.some((b) => b.name === 'main')
+            empty: !hasData({ branches })
           };
         } catch (error) {
           failed = `Reading datasource details failed (${error instanceof Error ? error.message : String(error)}).`;

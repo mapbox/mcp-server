@@ -25,6 +25,11 @@ export function datasourcesUrl(
   return url;
 }
 
+/** Whether a datasource's detail shows any data: a datasource has no branches until its first upload. */
+export function hasData(detail: { branches: unknown[] }): boolean {
+  return detail.branches.length > 0;
+}
+
 /** The datasource IDs the Datasources API accepts. */
 export const DATASOURCE_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
