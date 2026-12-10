@@ -102,7 +102,7 @@ describe('ListDatasourcesTool', () => {
     expect(textOf(result)).not.toContain(token);
   });
 
-  it('fails the page when a datasource cannot be read', async () => {
+  it('keeps the page when a datasource cannot be read, listing it without details', async () => {
     const { httpRequest, mockHttpRequest } = setup();
     const ok = mockHttpRequest.getMockImplementation()!;
     mockHttpRequest.mockImplementation(async (url: string) =>
@@ -114,8 +114,47 @@ describe('ListDatasourcesTool', () => {
       {},
       withToken
     );
+    expect(result.isError).toBe(false);
+    expect(structuredOf<ListDatasourcesOutput>(result)).toEqual({
+      datasources: [
+        { id: 'trails', display_name: 'Colorado trails', empty: false },
+        { id: 'draft' }
+      ],
+      next_start: 'abc123'
+    });
+    expect(textOf(result)).toContain('- draft (details not read)');
+    expect(textOf(result)).toContain(
+      "Couldn't read the details of 1 datasource"
+    );
+  });
+
+  it('stops reading details after one fails', async () => {
+    const { httpRequest, mockHttpRequest } = setupHttpRequest();
+    const ids = Array.from({ length: 12 }, (_, i) => ({ id: `d${i}` }));
+    mockHttpRequest.mockImplementation(async (url: string) =>
+      new URL(url).pathname === '/db/v1/datasources/test-user'
+        ? respond({ datasources: ids })
+        : respond({ message: 'Too Many Requests' }, { status: 429 })
+    );
+    const result = await new ListDatasourcesTool({ httpRequest }).run(
+      {},
+      withToken
+    );
+    // The list, then the first round of reads; none after the first failure.
+    expect(mockHttpRequest.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(structuredOf<ListDatasourcesOutput>(result).datasources).toEqual(
+      ids
+    );
+  });
+
+  it('pages at most 25 datasources at a time', async () => {
+    const { httpRequest, mockHttpRequest } = setup();
+    const result = await new ListDatasourcesTool({ httpRequest }).run(
+      { limit: 26 },
+      withToken
+    );
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('draft');
+    expect(mockHttpRequest).not.toHaveBeenCalled();
   });
 
   it('skips a datasource deleted while listing', async () => {

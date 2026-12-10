@@ -25,7 +25,7 @@ interface DatasourceDetail {
   branches: { name: string }[];
 }
 
-// Each datasource's name takes its own request; a page can hold 100.
+// Each datasource's name takes its own request; a page can hold 25.
 const CONCURRENCY = 5;
 
 /**
@@ -88,7 +88,10 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
       datasources: { id: string }[];
     };
 
-    const summaries: DatasourceSummary[] = [];
+    // A datasource whose details aren't read is still listed, by ID alone.
+    const summaries: (DatasourceSummary | null)[] = datasources.map(
+      ({ id }) => ({ id })
+    );
     let failed: CallToolResult | undefined;
     let next = 0;
     const worker = async () => {
@@ -99,10 +102,14 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
           datasourcesUrl(accessToken, `/${encodeURIComponent(id)}`)!.toString()
         );
         // Deleted since the list was read.
-        if (detail.status === 404) continue;
+        if (detail.status === 404) {
+          summaries[i] = null;
+          continue;
+        }
+        // Stop reading at the first failure: a rate limit would refuse the rest too.
         if (!detail.ok) {
           failed = failure(
-            `Reading datasource ${id}`,
+            'Reading datasource details',
             detail,
             await this.getErrorMessage(detail),
             'datasources:read'
@@ -119,16 +126,21 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-    if (failed) return failed;
     const output: ListDatasourcesOutput = {
-      datasources: summaries.filter(Boolean),
+      datasources: summaries.filter((s): s is DatasourceSummary => s !== null),
       next_start: nextStart(response.headers.get('link'))
     };
 
     const listed = output.datasources;
+    const unread = listed.filter((d) => d.empty === undefined).length;
     const lines = listed.map(
       (d) =>
-        `- ${d.id}${d.display_name ? ` "${d.display_name}"` : ''}${d.empty ? ' (empty)' : ''}`
+        `- ${d.id}${d.display_name ? ` "${d.display_name}"` : ''}` +
+        (d.empty === undefined
+          ? ' (details not read)'
+          : d.empty
+            ? ' (empty)'
+            : '')
     );
     const text = [
       listed.length > 0
@@ -136,6 +148,9 @@ export class ListDatasourcesTool extends MapboxApiBasedTool<
         : output.next_start
           ? 'No datasources on this page.'
           : 'This account has no datasources.',
+      failed && unread > 0
+        ? `Couldn't read the details of ${unread} datasource${unread === 1 ? '' : 's'}: ${(failed.content[0] as { text: string }).text}`
+        : undefined,
       output.next_start
         ? `More follow: call again with start "${output.next_start}".`
         : undefined

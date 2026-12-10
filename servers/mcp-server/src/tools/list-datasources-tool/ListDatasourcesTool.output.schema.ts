@@ -8,8 +8,16 @@ export const DatasourceSummarySchema = z.object({
   display_name: z
     .string()
     .nullable()
-    .describe('The name shown in Data Workbench, if it has one'),
-  empty: z.boolean().describe('Whether the datasource has no data yet')
+    .optional()
+    .describe(
+      "The name shown in Data Workbench, if it has one. Absent when the datasource's details couldn't be read."
+    ),
+  empty: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether the datasource has no data yet. Absent when its details couldn't be read."
+    )
 });
 
 export const ListDatasourcesOutputSchema = z.object({

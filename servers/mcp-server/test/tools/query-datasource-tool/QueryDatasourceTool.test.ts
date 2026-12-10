@@ -401,6 +401,18 @@ describe('QueryDatasourceTool', () => {
     ).toEqual(feature._mbx);
   });
 
+  it('says when a successful response is not JSON', async () => {
+    const { httpRequest, mockHttpRequest } = setupHttpRequest();
+    mockHttpRequest.mockImplementation(
+      async () => new Response('<html>Bad gateway</html>', { status: 200 })
+    );
+    const result = await new QueryDatasourceTool({ httpRequest }).run(QUERY);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(
+      "The Spatial Query API's response couldn't be read. Try the query again."
+    );
+  });
+
   it('says when a rate-limited query can be retried', async () => {
     const reset = Math.ceil(Date.now() / 1000) + 30;
     const { httpRequest } = setup(

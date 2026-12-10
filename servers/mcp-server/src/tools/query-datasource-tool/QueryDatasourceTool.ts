@@ -142,7 +142,14 @@ export class QueryDatasourceTool extends MapboxApiBasedTool<
           'or a smaller result.limit.'
       );
     }
-    const page = JSON.parse(text) as QueryDatasourceOutput;
+    let page: QueryDatasourceOutput;
+    try {
+      page = JSON.parse(text) as QueryDatasourceOutput;
+    } catch {
+      return errorResult(
+        "The Spatial Query API's response couldn't be read. Try the query again."
+      );
+    }
     if (input.raw) {
       return {
         content: [{ type: 'text', text }],
