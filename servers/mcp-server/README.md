@@ -573,6 +573,18 @@ It never returns secret or temporary tokens, and it can't create tokens (that ne
 
 **Example Usage**: "Build me a single-page site that shows our three store locations on a Mapbox map."
 
+#### Datasource tools
+
+Query the user's own data, uploaded to Mapbox as datasources (for example through Data Workbench), with the [Spatial Query API](https://docs.mapbox.com/api/maps/spatial-query/):
+
+- `list_datasources_tool` lists the account's datasources with their names, a page at a time.
+- `get_datasource_tool` describes one: its feature count, bounding box, geometry types, and each property's type, range and most common values, so a filter uses real property names and values.
+- `query_datasource_tool` finds the features in a bounding box or geometry, or closest to one, optionally filtered on their properties. By default it returns a summary sized for a model's context: how many matched, stats over them, and a sample of up to 50 with a representative location each. With `raw: true` it returns the GeoJSON itself, up to 100 KB. It returns the API's errors whole, since they name the valid properties.
+
+**Requirements**: `get_datasource_tool` and `query_datasource_tool` need the `datasources:read` scope, which default public tokens have. `list_datasources_tool` needs `datasources:list` and `datasources:read`; only secret tokens can have `datasources:list`.
+
+**Example Usage**: "Which of my store locations are within 5 km of downtown Denver?"
+
 # Development
 
 The repo is a [pnpm](https://pnpm.io) workspace, and this server is the package in `servers/mcp-server/`. Run `pnpm install` from the repo root, then the commands below from `servers/mcp-server/`.

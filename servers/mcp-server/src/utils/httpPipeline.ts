@@ -142,6 +142,14 @@ export class RetryPolicy implements HttpPolicy {
       if (response.ok || (response.status < 500 && response.status !== 429)) {
         return response;
       }
+      // Mapbox APIs count requests in fixed windows; a retry before the window ends is refused too.
+      const reset = Number(response.headers.get('x-rate-limit-reset'));
+      if (
+        response.status === 429 &&
+        reset * 1000 - Date.now() > this.maxDelayMs
+      ) {
+        return response;
+      }
 
       // Calculate exponential backoff with jitter
       const expBackoff = Math.min(

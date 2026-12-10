@@ -1,5 +1,10 @@
 ## Unreleased
 
+### Features
+
+- **Query the user's datasources with the Spatial Query API (#353).** Three tools: `list_datasources_tool` lists the account's datasources (Datasources API, `datasources:list` and `datasources:read`), `get_datasource_tool` describes one's properties so filters use real names and values, and `query_datasource_tool` runs a query (`/db/v1/spatialquery`, `datasources:read`). A query returns a summary by default (count, stats over the matches, a sample of up to 50 with a location each), since a page of GeoJSON can fill a model's context; `raw: true` returns the GeoJSON, up to 100 KB. The list endpoint returns IDs only, so the list tool fetches each datasource's name with one more call per datasource, up to 25 per page; if one of those fails, the page still lists every ID and says which details are missing. A rate-limited call tells the model when the limit resets.
+- **No retries a rate limit will refuse (#353).** The HTTP pipeline retried a 429 up to 3 times within about 2 s, but Mapbox APIs count requests in fixed windows, so a retry before the window ends is refused too. A 429 whose `X-Rate-Limit-Reset` is later than the longest wait is now returned at once; without the header, 429s are retried as before.
+
 ## 0.19.0 - 2026-12-03
 
 ### Features

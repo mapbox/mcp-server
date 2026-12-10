@@ -2,6 +2,9 @@
 // Licensed under the MIT License.
 
 // INSERT NEW TOOL IMPORT HERE
+import { ListDatasourcesTool } from './list-datasources-tool/ListDatasourcesTool.js';
+import { GetDatasourceTool } from './get-datasource-tool/GetDatasourceTool.js';
+import { QueryDatasourceTool } from './query-datasource-tool/QueryDatasourceTool.js';
 import { ListPublicTokensTool } from './list-public-tokens-tool/ListPublicTokensTool.js';
 import { ElevationTool } from './elevation-tool/ElevationTool.js';
 import { FeedbackTool } from './feedback-tool/FeedbackTool.js';
@@ -45,6 +48,9 @@ import { httpRequest } from '../utils/httpPipeline.js';
  */
 export const CORE_TOOLS = [
   // INSERT NEW TOOL INSTANCE HERE
+  new ListDatasourcesTool({ httpRequest }),
+  new GetDatasourceTool({ httpRequest }),
+  new QueryDatasourceTool({ httpRequest }),
   new ListPublicTokensTool({ httpRequest }),
   new ElevationTool({ httpRequest }),
   new FeedbackTool({ httpRequest }),
