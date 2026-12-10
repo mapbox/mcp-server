@@ -12,9 +12,7 @@
     "entry_point": "dist/esm/index.js",
     "mcp_config": {
       "command": "node",
-      "args": [
-        "${__dirname}/dist/esm/index.js"
-      ],
+      "args": ["${__dirname}/dist/esm/index.js"],
       "env": {
         "MAPBOX_ACCESS_TOKEN": "${user_config.MAPBOX_ACCESS_TOKEN}"
       }

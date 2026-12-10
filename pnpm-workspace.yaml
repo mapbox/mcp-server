@@ -10,7 +10,6 @@ allowBuilds:
   protobufjs: false
 
 overrides:
-  brace-expansion: ^2.0.3
   gaxios: ^7.3.1
 
 # Running a script never installs. pnpm's default installs first, and a
