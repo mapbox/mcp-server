@@ -28,9 +28,9 @@ export const RecipeLayersSchema = z
           .int()
           .min(0)
           .max(16)
-          .default(10)
+          .default(12)
           .describe(
-            'Highest zoom with tiles of their own; above it, maps overzoom them. Each zoom level up costs about four times as much to publish.'
+            'Highest zoom with tiles of their own; above it, maps overzoom them. Each zoom level up costs about four times as much to publish; the default matches Data Workbench.'
           )
       })
       .refine(
@@ -58,8 +58,7 @@ export type Recipe = Record<string, unknown>;
 
 export const RecipeInputSchema = z.object({
   layers: RecipeLayersSchema.optional().describe(
-    'The datasources to tile, one layer each, replacing any recipe the tileset has, filters and other options ' +
-      'included. Give this or recipe.'
+    'The datasources to tile, one layer each. Give this or recipe.'
   ),
   recipe: RecipeSchema.optional()
 });
@@ -76,7 +75,10 @@ export function resolveRecipe(
   return { recipe: recipeFor(tileset.split('.')[0], layers) };
 }
 
-/** A recipe tiling each datasource as one layer, following its `main` branch. */
+/**
+ * A recipe tiling each datasource as one layer, following its `main` branch, in the shape Data Workbench
+ * makes, so the tileset opens and edits there the same way.
+ */
 export function recipeFor(account: string, layers: RecipeLayers): Recipe {
   return {
     version: 1,
@@ -86,7 +88,8 @@ export function recipeFor(account: string, layers: RecipeLayers): Recipe {
         {
           source: `mapbox://datasource/${account}/${datasource}`,
           minzoom,
-          maxzoom
+          maxzoom,
+          features: { simplification: 1 }
         }
       ])
     )

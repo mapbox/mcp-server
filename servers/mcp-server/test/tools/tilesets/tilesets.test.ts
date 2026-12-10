@@ -32,12 +32,14 @@ describe('tilesets helpers', () => {
         parks: {
           source: 'mapbox://datasource/penny/parks',
           minzoom: 0,
-          maxzoom: 10
+          maxzoom: 10,
+          features: { simplification: 1 }
         },
         trails: {
           source: 'mapbox://datasource/penny/trails-2',
           minzoom: 4,
-          maxzoom: 12
+          maxzoom: 12,
+          features: { simplification: 1 }
         }
       }
     });
@@ -59,7 +61,7 @@ describe('tilesets helpers', () => {
 
   it('rejects a layer whose minzoom is above its maxzoom', () => {
     expect(
-      RecipeLayersSchema.safeParse([{ datasource: 'a', minzoom: 12 }]).success
+      RecipeLayersSchema.safeParse([{ datasource: 'a', minzoom: 13 }]).success
     ).toBe(false);
   });
 

@@ -35,11 +35,35 @@ describe('CreateTilesetTool', () => {
           trees: {
             source: 'mapbox://datasource/penny/trees',
             minzoom: 0,
-            maxzoom: 12
+            maxzoom: 12,
+            features: { simplification: 1 }
           }
         }
       }
     });
+  });
+
+  it('links to Data Workbench on production only', async () => {
+    const { httpRequest } = routes({
+      [CREATE]: { status: 201, body: apiTileset() }
+    });
+    const tool = new CreateTilesetTool({ httpRequest });
+    const input = { tileset: 'trees', layers: [{ datasource: 'trees' }] };
+
+    expect(textOf(await tool.run(input, withToken))).toContain(
+      'https://console.mapbox.com/data-workbench/penny.trees/edit'
+    );
+
+    const endpoint = process.env.MAPBOX_API_ENDPOINT;
+    process.env.MAPBOX_API_ENDPOINT = 'https://api.example.test/';
+    try {
+      expect(textOf(await tool.run(input, withToken))).not.toContain(
+        'data-workbench'
+      );
+    } finally {
+      if (endpoint === undefined) delete process.env.MAPBOX_API_ENDPOINT;
+      else process.env.MAPBOX_API_ENDPOINT = endpoint;
+    }
   });
 
   it('sends a full recipe as given', async () => {

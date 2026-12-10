@@ -24,7 +24,9 @@ import {
   fullTilesetId,
   noTileset,
   tilesetsErrorMessage,
-  tilesetsUrl
+  tilesetsUrl,
+  workbenchHint,
+  workbenchUrl
 } from '../shared/tilesets.js';
 import { BILLING, COST_NOTE } from '../shared/tilesetPricing.js';
 import { confirmInApp } from '../shared/confirmInApp.js';
@@ -220,7 +222,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
         return result(
           output,
           `${cost(name)} Nothing was published. ${COST_NOTE} Tell the user the cost; only once they agree, ` +
-            `call again with quote_id "${quote.id}".`
+            `call again with quote_id "${quote.id}".${previewHint(call.tileset)}`
         );
     }
   }
@@ -320,11 +322,18 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     return {
       ...result(
         { ...submitted, status: publishStatus(job), job },
-        describeJob(job)
+        `${describeJob(job)}${workbenchHint(call.tileset)}`
       ),
       isError: job.stage === 'failed'
     };
   }
+}
+
+function previewHint(tileset: string): string {
+  const url = workbenchUrl(tileset);
+  return url
+    ? ` The user can see how the tileset will look before publishing in Data Workbench: ${url}`
+    : '';
 }
 
 function quoteFailed(name: string, reason: string): CallToolResult {

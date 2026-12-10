@@ -28,7 +28,8 @@ describe('UpdateTilesetRecipeTool', () => {
         trees: {
           source: 'mapbox://datasource/penny/trees',
           minzoom: 2,
-          maxzoom: 8
+          maxzoom: 8,
+          features: { simplification: 1 }
         }
       }
     });
@@ -48,6 +49,64 @@ describe('UpdateTilesetRecipeTool', () => {
     expect(
       JSON.parse(mockHttpRequest.mock.calls[0][1].body).layers.trees.source
     ).toBe('mapbox://datasource/org/trees');
+  });
+
+  describe('add', () => {
+    const existing = {
+      version: 1,
+      layers: {
+        trees: {
+          source: 'mapbox://datasource/penny/trees',
+          minzoom: 0,
+          maxzoom: 14,
+          features: { filter: ['==', 'kind', 'oak'] }
+        }
+      }
+    };
+
+    it("adds layers, keeping the tileset's others and their options", async () => {
+      const { httpRequest, mockHttpRequest } = routes({
+        [`GET ${TILESET}/recipe`]: {
+          status: 200,
+          body: { recipe: existing, version: 'v1' }
+        },
+        [PUT]: { status: 200, body: { recipe: {}, version: 'v2' } }
+      });
+      await new UpdateTilesetRecipeTool({ httpRequest }).run(
+        { tileset: 'trees', add: true, layers: [{ datasource: 'parks' }] },
+        withToken
+      );
+      const sent = JSON.parse(mockHttpRequest.mock.calls[1][1].body);
+      expect(sent.layers.trees).toEqual(existing.layers.trees);
+      expect(sent.layers.parks.source).toBe('mapbox://datasource/penny/parks');
+    });
+
+    it('refuses a layer name the tileset already has, changing nothing', async () => {
+      const { httpRequest, calls } = routes({
+        [`GET ${TILESET}/recipe`]: {
+          status: 200,
+          body: { recipe: existing, version: 'v1' }
+        }
+      });
+      const result = await new UpdateTilesetRecipeTool({ httpRequest }).run(
+        { tileset: 'trees', add: true, layers: [{ datasource: 'trees' }] },
+        withToken
+      );
+      expect(textOf(result)).toContain('already has a layer named trees');
+      expect(calls()).toEqual([`GET ${TILESET}/recipe`]);
+    });
+
+    it('only works with layers', async () => {
+      const { httpRequest, mockHttpRequest } = routes({});
+      const result = await new UpdateTilesetRecipeTool({ httpRequest }).run(
+        { tileset: 'trees', add: true, recipe: existing },
+        withToken
+      );
+      expect(textOf(result)).toBe(
+        'add works with layers, not with a full recipe.'
+      );
+      expect(mockHttpRequest).not.toHaveBeenCalled();
+    });
   });
 
   it('says when there is no such tileset', async () => {

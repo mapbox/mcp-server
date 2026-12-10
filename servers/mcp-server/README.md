@@ -603,11 +603,13 @@ Turn the user's datasources into vector tilesets that maps and styles draw, with
 
 - `list_tilesets_tool` lists the account's tilesets, with the version maps show and whether a tileset has unpublished changes.
 - `get_tileset_tool` describes one: its recipe, the version maps show, and its latest publish job.
-- `create_tileset_tool` creates a tileset from datasources, one layer each with optional zoom range, or from a full MTS recipe. Its layers follow the datasources' `main` branch, so a later publish picks up their changes.
-- `update_tileset_recipe_tool` replaces a tileset's recipe.
+- `create_tileset_tool` creates a tileset from datasources, one layer each with optional zoom range (default 0–12, as in Data Workbench), or from a full MTS recipe. Its layers follow the datasources' `main` branch, so a later publish picks up their changes, including edits made in Data Workbench.
+- `update_tileset_recipe_tool` changes a tileset's recipe: `add: true` adds datasources as new layers and keeps the rest; otherwise it replaces the recipe.
 - `publish_tileset_tool` publishes a tileset. Publishing is billed, so the user agrees to a quote first. Where the client supports elicitation, the tool shows the quote and publishes once the user accepts it. Otherwise it takes two calls: the first returns the quote and publishes nothing, and the second, with the quote's `quote_id` once the user agrees, publishes. The API refuses a quote that no longer matches the recipe or data. The tool then waits for the job until `wait_seconds` (default 20, at most 45). A quote is in processing units (CU). The price of a CU depends on the account's free allowance, monthly volume and plan, so the tool presents CU as quoted, with links to [pricing](https://www.mapbox.com/pricing#data) and the account's [usage statistics](https://console.mapbox.com/account/statistics/). A publish is also billed per MB processed, and a published tileset for each day it is hosted.
 - `get_tileset_job_tool` checks on a publish job that was still running.
 - `delete_tileset_tool` deletes a tileset, which stops its hosting charge.
+
+Tilesets made here have the same shape as Data Workbench's, so results link to the tileset in [Data Workbench](https://docs.mapbox.com/console-tools/data-workbench/), where the user previews changes before publishing, edits features or the recipe, and publishes.
 
 **Requirements**: listing needs `tilesets:list`. Reading a tileset or job, and quoting, need `tilesets:read` and `datasources:read`. Creating, changing the recipe, publishing and deleting need `tilesets:write` and `datasources:read`.
 

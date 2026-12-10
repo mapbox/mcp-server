@@ -111,7 +111,7 @@ describe('PublishTilesetTool', () => {
       cu: 12.1,
       version: 'v2'
     });
-    expect(textOf(result)).toBe(
+    expect(textOf(result)).toContain(
       'Published `penny.trees`: maps now show version v2. It used 12.1 CU.'
     );
   });
@@ -481,6 +481,14 @@ describe('PublishTilesetTool', () => {
         'publishing'
       );
     });
+  });
+
+  it('points to Data Workbench to see the tileset before publishing', async () => {
+    const { tool: t } = tool({ [QUOTE]: ready });
+    const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(textOf(result)).toContain(
+      'see how the tileset will look before publishing in Data Workbench: https://console.mapbox.com/data-workbench/penny.trees/edit'
+    );
   });
 
   it('gives the pricing page with a quote', async () => {

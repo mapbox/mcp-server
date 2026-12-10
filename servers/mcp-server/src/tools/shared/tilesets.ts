@@ -30,6 +30,20 @@ export function fullTilesetId(
   return account ? `${account}.${tileset}` : undefined;
 }
 
+/** Where the user edits features and the recipe, previews changes and publishes; production only. */
+export function workbenchUrl(tileset: string): string | undefined {
+  return new URL(MapboxApiBasedTool.mapboxApiEndpoint).host === 'api.mapbox.com'
+    ? `https://console.mapbox.com/data-workbench/${tileset}/edit`
+    : undefined;
+}
+
+export const workbenchHint = (tileset: string): string => {
+  const url = workbenchUrl(tileset);
+  return url
+    ? ` To see how it looks, edit its features or recipe, and publish, open it in Data Workbench: ${url}`
+    : '';
+};
+
 export function noTileset(id: string): CallToolResult {
   return errorResult(`No tileset \`${id}\`.`);
 }
@@ -82,6 +96,12 @@ export const TilesetSummarySchema = z.object({
   type: z.string().describe('vector, raster or rasterarray'),
   visibility: z.string().describe('public or private'),
   modified: z.string(),
+  workbench_url: z
+    .string()
+    .optional()
+    .describe(
+      'Where the user previews, edits and publishes it in Data Workbench; share it rather than describing changes'
+    ),
   published_version: z
     .string()
     .optional()
@@ -104,6 +124,7 @@ export function toTilesetSummary(tileset: ApiTileset): TilesetSummary {
     type: tileset.type,
     visibility: tileset.visibility,
     modified: tileset.modified,
+    workbench_url: workbenchUrl(tileset.tilesetId),
     published_version: published,
     unpublished_changes: preview !== undefined && preview !== published
   };

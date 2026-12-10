@@ -35,6 +35,8 @@ describe('ListTilesetsTool', () => {
           type: 'vector',
           visibility: 'private',
           modified: '2026-12-02T00:00:00.000Z',
+          workbench_url:
+            'https://console.mapbox.com/data-workbench/penny.trees/edit',
           published_version: 'a',
           unpublished_changes: true
         }
