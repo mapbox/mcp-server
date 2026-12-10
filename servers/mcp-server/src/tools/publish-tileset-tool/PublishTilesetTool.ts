@@ -19,7 +19,6 @@ import {
   type Sleep
 } from '../shared/callBudget.js';
 import {
-  COST_NOTE,
   READ_SCOPES,
   WRITE_SCOPES,
   fullTilesetId,
@@ -27,6 +26,7 @@ import {
   tilesetsErrorMessage,
   tilesetsUrl
 } from '../shared/tilesets.js';
+import { COST_NOTE, publishCost } from '../shared/tilesetPricing.js';
 import {
   describeJob,
   latestJobPath,
@@ -205,7 +205,9 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
     };
     const name = `\`${call.tileset}\``;
     switch (
-      await this.confirmWithUser(`${cost(call.tileset)}\n\n${COST_NOTE}`)
+      await this.confirmWithUser(
+        `${cost(call.tileset)}\n\n${publishCost(quote.cu)}`
+      )
     ) {
       case 'confirmed':
         // Asking the user can take most of the call's time budget, so the publish starts a new one.
@@ -222,7 +224,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       case 'not-asked':
         return result(
           output,
-          `${cost(name)} Nothing was published. ${COST_NOTE} Tell the user the cost; only once they agree, ` +
+          `${cost(name)} Nothing was published. ${publishCost(quote.cu)} Tell the user the cost; only once they agree, ` +
             `call again with quote_id "${quote.id}".`
         );
     }
