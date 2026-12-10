@@ -33,6 +33,7 @@ const layerSchema = z
       ),
     sourceLayer: z
       .string()
+      .regex(/^[a-zA-Z0-9_-]{1,64}$/)
       .optional()
       .describe(
         'The tileset layer to draw: a layer name in its recipe, which get_tileset_tool shows.'

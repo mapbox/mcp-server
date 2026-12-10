@@ -1260,6 +1260,23 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     );
   });
 
+  it("ignores a single tile's error, and still fits once the TileJSON is read", async () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
+
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      tile: { tileID: {} },
+      error: { message: 'Not Found' }
+    });
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(sandbox.errorEl?.textContent ?? '').toBe('');
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
   it('puts tileset layers back after the Satellite button switches style', () => {
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });

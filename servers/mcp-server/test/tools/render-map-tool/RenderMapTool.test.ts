@@ -217,7 +217,11 @@ describe('RenderMapTool', () => {
       }
     ],
     ['neither data nor a tileset', {}],
-    ['a tileset without its source layer', { tileset: 'penny.trees' }]
+    ['a tileset without its source layer', { tileset: 'penny.trees' }],
+    [
+      'a source layer outside the recipe layer charset',
+      { tileset: 'penny.trees', sourceLayer: 'a b' }
+    ]
   ])('rejects a layer with %s', async (_, fields) => {
     const tool = new RenderMapTool({ httpRequest: vi.fn() });
     const result = await tool.run({

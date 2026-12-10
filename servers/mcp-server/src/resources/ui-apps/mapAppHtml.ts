@@ -847,7 +847,7 @@ ${MAP_APP_TOOLS_JS}
     map.addSource(id, layer.tileset
       ? { type: 'vector', url: 'mapbox://' + layer.tileset }
       : { type: 'geojson', data: layer.data });
-    trackedSourceIds.push(id);
+    if (trackedSourceIds.indexOf(id) < 0) trackedSourceIds.push(id);
   }
 
   // Shared by render() (full rebuild) and mergeAdditionalPayload() (adds
@@ -1273,12 +1273,18 @@ ${MAP_APP_TOOLS_JS}
     if (Object.keys(pending).length === 0) return;
     var bbox = bboxAccumulator();
     var name = function(sourceId) { return sourceId.slice(TILESET_SOURCE.length); };
+    function settle(sourceId) {
+      delete pending[sourceId];
+      if (Object.keys(pending).length > 0) return;
+      stopTilesetWatch();
+      var bounds = bbox.bounds();
+      if (fit && bounds) fitToBounds(bounds);
+    }
     tilesetWatch = {
       onData: function(e) {
         var wanted = pending[e.sourceId];
-        if (!wanted || e.sourceDataType !== 'metadata') return;
-        delete pending[e.sourceId];
         var source = map.getSource(e.sourceId);
+        if (!wanted || !source || e.sourceDataType !== 'metadata') return;
         var known = source.vectorLayerIds;
         var missing = wanted.filter(function(l) { return known && known.indexOf(l) < 0; });
         if (missing.length > 0) {
@@ -1287,15 +1293,14 @@ ${MAP_APP_TOOLS_JS}
         }
         var b = source.bounds;
         if (b) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
-        if (Object.keys(pending).length > 0) return;
-        stopTilesetWatch();
-        var bounds = bbox.bounds();
-        if (fit && bounds) fitToBounds(bounds);
+        settle(e.sourceId);
       },
+      // A single tile's failure also arrives here, carrying the tile; only the TileJSON failing means the tileset can't be drawn.
       onError: function(e) {
-        if (!e || !pending[e.sourceId]) return;
+        if (!e || e.tile || !pending[e.sourceId]) return;
         showError("Couldn't load tileset " + name(e.sourceId) + ': ' +
           ((e.error && e.error.message) || 'unknown error'));
+        settle(e.sourceId);
       }
     };
     map.on('sourcedata', tilesetWatch.onData);
