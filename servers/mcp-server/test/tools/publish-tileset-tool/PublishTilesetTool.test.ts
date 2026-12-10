@@ -248,6 +248,30 @@ describe('PublishTilesetTool', () => {
     expect(textOf(result)).toContain("don't publish again");
   });
 
+  it("keeps \"don't publish again\" when a job's status can't be read", async () => {
+    const { tool: t, mockHttpRequest } = tool({
+      [PUBLISH]: { status: 202, body: { message: 'Processing', jobId: 'job1' } }
+    });
+    mockHttpRequest.mockImplementationOnce(
+      mockHttpRequest.getMockImplementation()!
+    );
+    mockHttpRequest.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers(),
+      json: async () => {
+        throw new SyntaxError('Unexpected token');
+      }
+    });
+    const result = await t.run(
+      { tileset: 'trees', quote_id: QUOTE_ID },
+      withToken
+    );
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toContain("don't publish again");
+  });
+
   it('sets the status from how the job ended', async () => {
     const { tool: t } = tool({
       [PUBLISH]: {

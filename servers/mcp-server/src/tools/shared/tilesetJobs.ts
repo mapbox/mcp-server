@@ -135,16 +135,18 @@ export async function waitForJob(params: {
   let interval = 1000;
   for (;;) {
     let response: Response;
+    let body: ApiJob | undefined;
     try {
       response = await params.httpRequest(url.toString(), {
         signal: budget(params.started, READ_CUTOFF_MS)
       });
+      if (response.ok) body = (await response.json()) as ApiJob;
     } catch (error) {
       return {
         error: `Checking job ${params.jobId} failed (${trimPeriod(reasonOf(error))}).`
       };
     }
-    if (!response.ok) {
+    if (!body) {
       return {
         error: errorText(
           failure(
@@ -156,7 +158,7 @@ export async function waitForJob(params: {
         )
       };
     }
-    const job = toJob(params.tileset, (await response.json()) as ApiJob);
+    const job = toJob(params.tileset, body);
     const remaining = params.deadline - Date.now();
     if (job.done || remaining <= 0) return job;
     await params.sleep(Math.min(interval, remaining));
