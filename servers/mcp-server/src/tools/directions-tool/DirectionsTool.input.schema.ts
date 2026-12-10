@@ -3,115 +3,24 @@
 
 import { z } from 'zod';
 import { coordinateSchema, profileSchema } from '../../schemas/shared.js';
+import {
+  invalidDateTimeMessage,
+  normalizeIsoDateTime
+} from '../../utils/dateUtils.js';
 
 /**
- * Validates ISO 8601 date-time formats used by Mapbox Directions API
- * for both depart_at and arrive_by parameters
+ * Accepts any ISO 8601 date-time with a time of day for depart_at and arrive_by.
+ * The tool sends it in a form the Directions API takes (normalizeIsoDateTime).
  */
 const validateIsoDateTime = (
   val: string | undefined,
   ctx: z.RefinementCtx
 ): void => {
   if (!val) return; // Optional, so empty is fine
-
-  // ISO 8601 regex patterns for the valid formats mentioned in the docs
-  // 1. YYYY-MM-DDThh:mm:ssZ (exactly one Z at the end)
-  // 2. YYYY-MM-DDThh:mm:ss±hh:mm (timezone offset with colon)
-  // 3. YYYY-MM-DDThh:mm (no seconds, no timezone)
-  // 4. YYYY-MM-DDThh:mm:ss (with seconds but no timezone) - will be converted to format 3
-  const iso8601Pattern =
-    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$)|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$)|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$)|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$)/;
-
-  if (!iso8601Pattern.test(val)) {
+  if (normalizeIsoDateTime(val) === undefined) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message:
-        'Invalid date-time format. Must be in ISO 8601 format: YYYY-MM-DDThh:mm:ssZ, YYYY-MM-DDThh:mmss±hh:mm, YYYY-MM-DDThh:mm, or YYYY-MM-DDThh:mm:ss',
-      path: []
-    });
-    return; // Stop further validation if format is invalid
-  }
-
-  // Parse the date-time components to validate ranges
-  try {
-    // Extract date and time components
-    let dateTimeComponents: string[];
-
-    if (val.includes('Z')) {
-      // Format 1: YYYY-MM-DDThh:mm:ssZ
-      dateTimeComponents = val.substring(0, val.indexOf('Z')).split('T');
-    } else if (val.includes('+') || val.includes('-', 10)) {
-      // Check for timezone offset (skip the date's hyphens)
-      // Format 2: YYYY-MM-DDThh:mmss±hh:mm
-      const timezoneSeparatorIndex = Math.max(
-        val.lastIndexOf('+'),
-        val.lastIndexOf('-')
-      );
-      dateTimeComponents = val.substring(0, timezoneSeparatorIndex).split('T');
-    } else {
-      // Format 3: YYYY-MM-DDThh:mm
-      dateTimeComponents = val.split('T');
-    }
-
-    const [datePart, timePart] = dateTimeComponents;
-    const [, month, day] = datePart.split('-').map(Number);
-
-    let hours = 0,
-      minutes = 0,
-      seconds = 0;
-    if (timePart.includes(':')) {
-      const timeParts = timePart.split(':').map(Number);
-      hours = timeParts[0];
-      minutes = timeParts[1];
-      if (timeParts.length > 2) seconds = timeParts[2];
-    }
-
-    // Validate ranges
-    if (month < 1 || month > 12) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Invalid month: ${month}. Must be between 1 and 12.`,
-        path: []
-      });
-    }
-
-    // Check days in month (simplified - doesn't account for leap years)
-    const daysInMonth = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    if (day < 1 || day > daysInMonth[month]) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Invalid day: ${day}. Must be between 1 and ${daysInMonth[month]} for month ${month}.`,
-        path: []
-      });
-    }
-
-    if (hours < 0 || hours > 23) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Invalid hours: ${hours}. Must be between 0 and 23.`,
-        path: []
-      });
-    }
-
-    if (minutes < 0 || minutes > 59) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Invalid minutes: ${minutes}. Must be between 0 and 59.`,
-        path: []
-      });
-    }
-
-    if (seconds < 0 || seconds > 59) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Invalid seconds: ${seconds}. Must be between 0 and 59.`,
-        path: []
-      });
-    }
-  } catch (error) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: `Error parsing date-time components: ${error}`,
+      message: invalidDateTimeMessage(val),
       path: []
     });
   }
@@ -214,7 +123,8 @@ export const DirectionsInputSchema = z.object({
     .optional()
     .superRefine(validateIsoDateTime)
     .describe(
-      'The departure time in ISO 8601 format (YYYY-MM-DDThh:mm:ssZ, YYYY-MM-DDThh:mmss±hh:mm, or YYYY-MM-DDThh:mm). ' +
+      'The departure time in ISO 8601: YYYY-MM-DDThh:mm for local time at the start, or with a zone, ' +
+        'such as YYYY-MM-DDThh:mm:ssZ or YYYY-MM-DDThh:mm:ss±hh:mm. ' +
         'This parameter is only available for the driving and driving-traffic profiles. ' +
         'The travel time will be calculated based on historical and real-time traffic data.'
     ),
@@ -223,7 +133,8 @@ export const DirectionsInputSchema = z.object({
     .optional()
     .superRefine(validateIsoDateTime)
     .describe(
-      'The desired arrival time in ISO 8601 format (YYYY-MM-DDThh:mm:ssZ, YYYY-MM-DDThh:mmss±hh:mm, or YYYY-MM-DDThh:mm). ' +
+      'The desired arrival time in ISO 8601: YYYY-MM-DDThh:mm for local time at the destination, or with a zone, ' +
+        'such as YYYY-MM-DDThh:mm:ssZ or YYYY-MM-DDThh:mm:ss±hh:mm. ' +
         'This parameter is only available for the driving profile and is not supported by other profiles, not even driving-traffic. ' +
         'The travel time will be calculated based on historical and real-time traffic data.'
     ),

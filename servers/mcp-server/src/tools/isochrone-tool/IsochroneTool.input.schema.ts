@@ -80,6 +80,7 @@ export const IsochroneInputSchema = z.object({
     .string()
     .optional()
     .describe(
-      'An ISO 8601 date-time string representing the time to depart (format string: YYYY-MM-DDThh:mmss±hh:mm).'
+      'The time to depart in ISO 8601: YYYY-MM-DDThh:mm for local time at the start, or with a zone, ' +
+        'such as YYYY-MM-DDThh:mm:ssZ or YYYY-MM-DDThh:mm:ss±hh:mm.'
     )
 });

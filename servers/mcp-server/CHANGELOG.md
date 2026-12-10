@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Bug Fixes
+
+- **`directions_tool` takes any ISO 8601 time for `depart_at` and `arrive_by` (#PR).** It accepted only four exact forms, so it rejected ordinary times such as `2026-07-20T09:30:00.000Z`, `2026-07-20T09:30Z`, `2026-07-20T09:30+02:00` or an offset without its colon (`+0200`). On the hosted server that was about 830 failed calls a day from 24 users, nearly all of `directions_tool`'s failures. The description also showed a mistyped form, `YYYY-MM-DDThh:mmss±hh:mm`, which a model copying it would always get rejected for. The tool now accepts any date-time with a time of day and sends it in a form the Directions API takes (milliseconds dropped, `:00` seconds added where there is a zone, `±hhmm` and `±hh` written as `±hh:mm`). A time without a zone stays local time at the start, as before. A value it can't read is named in the error with examples, so the model can see what to change. `isochrone_tool`'s description had the same typo. `test/utils/dateUtils.ts` is renamed to `.test.ts`, so it runs.
+
 ## 0.19.0 - 2026-12-03
 
 ### Features
