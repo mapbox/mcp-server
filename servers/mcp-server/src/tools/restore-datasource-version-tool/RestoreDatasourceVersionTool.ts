@@ -4,12 +4,8 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
-import {
-  NO_ACCOUNT,
-  datasourcesUrl,
-  errorResult,
-  failure
-} from '../shared/datasources.js';
+import { NO_ACCOUNT, errorResult, failure } from '../shared/apiResults.js';
+import { datasourcesUrl } from '../shared/datasources.js';
 import {
   RestoreDatasourceVersionInputSchema,
   type RestoreDatasourceVersionInput

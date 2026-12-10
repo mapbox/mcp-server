@@ -4,18 +4,13 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { HttpRequest } from '../../utils/types.js';
-import { errorText, failure, trimPeriod } from './datasources.js';
-
-/** The longest a tool call runs before returning, under the MCP SDK's 60 s default request timeout. */
-export const MAX_WAIT_SECONDS = 45;
-
-/** When a status read still running is given up, so the call returns before the client times out. */
-export const READ_CUTOFF_MS = 50_000;
-
-/** Aborts a request once the call has run `ms`. */
-export function budget(started: number, ms: number): AbortSignal {
-  return AbortSignal.timeout(Math.max(started + ms - Date.now(), 0));
-}
+import { errorText, failure, trimPeriod } from './apiResults.js';
+import {
+  MAX_WAIT_SECONDS,
+  READ_CUTOFF_MS,
+  budget,
+  type Sleep
+} from './callBudget.js';
 
 /** The upload IDs both upload tools accept: safe to put in a URL path as they are. */
 export const UPLOAD_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -252,11 +247,6 @@ export function uploadResult(
     isError: status.status === 'failed' || status.status === 'retry'
   };
 }
-
-export type Sleep = (ms: number) => Promise<void>;
-
-export const defaultSleep: Sleep = (ms) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Reads an upload's state until it is done or `deadline` passes. Reads at

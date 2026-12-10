@@ -597,6 +597,21 @@ Upload the user's data to Mapbox as a datasource with the Datasources API:
 
 **Example Usage**: "Save these five store locations as a datasource called stores." / "Undo that last upload."
 
+#### Tileset tools
+
+Turn the user's datasources into vector tilesets that maps and styles draw, with the Tilesets API v2:
+
+- `list_tilesets_tool` lists the account's tilesets, with the version maps show and whether a tileset has unpublished changes.
+- `get_tileset_tool` describes one: its recipe, the version maps show, and its latest publish job.
+- `create_tileset_tool` creates a tileset from datasources, one layer each with optional zoom range, or from a full MTS recipe. Its layers follow the datasources' `main` branch, so a later publish picks up their changes.
+- `update_tileset_recipe_tool` replaces a tileset's recipe.
+- `publish_tileset_tool` publishes a tileset. Publishing is billed in processing units (CU), so it takes two calls: the first returns a quote and publishes nothing, and the second, with the quote's `quote_id` once the user agrees, publishes. The API refuses a quote that no longer matches the recipe or data. The tool then waits for the job until `wait_seconds` (default 20, at most 45).
+- `get_tileset_job_tool` checks on a publish job that was still running.
+
+**Requirements**: listing needs `tilesets:list`. Reading a tileset or job, and quoting, need `tilesets:read` and `datasources:read`. Creating, changing the recipe and publishing need `tilesets:write` and `datasources:read`.
+
+**Example Usage**: "Make a tileset from my stores datasource and publish it."
+
 # Development
 
 The repo is a [pnpm](https://pnpm.io) workspace, and this server is the package in `servers/mcp-server/`. Run `pnpm install` from the repo root, then the commands below from `servers/mcp-server/`.
