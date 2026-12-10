@@ -20,6 +20,8 @@ import {
 } from '../shared/datasources.js';
 import {
   MAX_WAIT_SECONDS,
+  addParentVersion,
+  budget,
   READ_CUTOFF_MS,
   UPLOAD_ID,
   defaultSleep,
@@ -220,6 +222,7 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     }
 
     const status = toUploadStatus(input.datasource, waited.state);
+    await addParentVersion(this.httpRequest, base, status, started);
     const output: UploadDatasourceOutput = { ...status, created };
     let text = describeUploadStatus(status, waited.waitedSeconds);
     if (created) {
@@ -462,11 +465,6 @@ export class UploadDatasourceTool extends MapboxApiBasedTool<
     );
     return emptyNote ? errorResult(errorText(result) + emptyNote) : result;
   }
-}
-
-/** Aborts a request once the call has run `ms`. */
-function budget(started: number, ms: number): AbortSignal {
-  return AbortSignal.timeout(Math.max(started + ms - Date.now(), 0));
 }
 
 function reasonOf(error: unknown): string {

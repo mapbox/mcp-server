@@ -7,6 +7,7 @@ import { GetDatasourceTool } from './get-datasource-tool/GetDatasourceTool.js';
 import { QueryDatasourceTool } from './query-datasource-tool/QueryDatasourceTool.js';
 import { UploadDatasourceTool } from './upload-datasource-tool/UploadDatasourceTool.js';
 import { GetDatasourceUploadTool } from './get-datasource-upload-tool/GetDatasourceUploadTool.js';
+import { RestoreDatasourceVersionTool } from './restore-datasource-version-tool/RestoreDatasourceVersionTool.js';
 import { ListPublicTokensTool } from './list-public-tokens-tool/ListPublicTokensTool.js';
 import { ElevationTool } from './elevation-tool/ElevationTool.js';
 import { FeedbackTool } from './feedback-tool/FeedbackTool.js';
@@ -55,6 +56,7 @@ export const CORE_TOOLS = [
   new QueryDatasourceTool({ httpRequest }),
   new UploadDatasourceTool({ httpRequest }),
   new GetDatasourceUploadTool({ httpRequest }),
+  new RestoreDatasourceVersionTool({ httpRequest }),
   new ListPublicTokensTool({ httpRequest }),
   new ElevationTool({ httpRequest }),
   new FeedbackTool({ httpRequest }),
