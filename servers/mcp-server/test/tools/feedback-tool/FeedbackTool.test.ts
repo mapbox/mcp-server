@@ -145,6 +145,7 @@ describe('FeedbackTool', () => {
     expect(parsedUrl.searchParams.get('access_token')).toBe(
       process.env.MAPBOX_ACCESS_TOKEN
     );
+    expect(init.retrySafe).toBe(true);
     expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
     expect(JSON.parse(init.body)).toEqual({
       id: expect.stringMatching(

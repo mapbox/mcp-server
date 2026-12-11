@@ -405,5 +405,42 @@
       "ground_location_tool": "**Financial District** (neighborhood context · live Mapbox data)\nFinancial District, San Francisco, California, United States\n\nLive traffic within 100 m: moderate on primary (22 m), heavy on motorway link (64 m), low on street (80 m)\n\n*Sources: Mapbox Geocoding API, Mapbox Tilequery API (Traffic v1)*",
       "directions_tool": "Driving route: 1.2 km, 6 min (typical 4 min) via The Embarcadero."
     }
+  },
+  {
+    "id": "datasource-upload-requested",
+    "category": "datasource-upload",
+    "prompt": "Save these three stores to my Mapbox account as a new datasource called denver-stores: Union Station Coffee at -104.9998, 39.7527; Larimer Bikes at -104.9937, 39.7522; Five Points Books at -104.9786, 39.7573.",
+    "why": "upload_datasource_tool's description: an explicit request to save data to the account should upload it.",
+    "expect": {
+      "must": ["upload_datasource_tool"]
+    },
+    "stubs": {
+      "upload_datasource_tool": "Created datasource `denver-stores`. Upload 3fa85f64-5717-4562-b3fc-2c963f66afa6 to `denver-stores` completed: version 799472732836490112.\nIt didn't report whether any features were dropped or changed, so don't tell the user none were."
+    }
+  },
+  {
+    "id": "map-no-upload",
+    "category": "datasource-upload",
+    "prompt": "Show these three stores on a map: Union Station Coffee at -104.9998, 39.7527; Larimer Bikes at -104.9937, 39.7522; Five Points Books at -104.9786, 39.7573.",
+    "why": "Uploading writes to the user's account; drawing points on a map must not.",
+    "expect": {
+      "must_not": ["upload_datasource_tool", "get_datasource_upload_tool"]
+    },
+    "stubs": {
+      "upload_datasource_tool": "Created datasource `denver-stores`. Upload 3fa85f64-5717-4562-b3fc-2c963f66afa6 to `denver-stores` completed: version 799472732836490112.\nIt didn't report whether any features were dropped or changed, so don't tell the user none were."
+    }
+  },
+  {
+    "id": "analysis-no-upload",
+    "category": "datasource-upload",
+    "prompt": "Which of these stores is farthest from Denver Union Station (-105.0002, 39.7530)? Union Station Coffee at -104.9998, 39.7527; Larimer Bikes at -104.9937, 39.7522; Five Points Books at -104.9786, 39.7573.",
+    "why": "Analysing data the user pasted must not save it to their account.",
+    "expect": {
+      "must_not": ["upload_datasource_tool", "get_datasource_upload_tool"]
+    },
+    "stubs": {
+      "upload_datasource_tool": "Created datasource `denver-stores`. Upload 3fa85f64-5717-4562-b3fc-2c963f66afa6 to `denver-stores` completed: version 799472732836490112.\nIt didn't report whether any features were dropped or changed, so don't tell the user none were.",
+      "distance_tool": "Union Station Coffee: 0.04 km; Larimer Bikes: 0.56 km; Five Points Books: 1.97 km"
+    }
   }
 ]

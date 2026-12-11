@@ -98,6 +98,7 @@ describe('ReportTool', () => {
     expect(url).toContain('/user-feedback/v1/cli-feedback?');
     expect(url).toContain('access_token=');
     expect(init.method).toBe('POST');
+    expect(init.retrySafe).toBe(true);
     expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
     const body = sentBody(mockHttpRequest);
     expect(body).toMatchObject({ category: 'wrong_result', lat: 0, lon: 0 });

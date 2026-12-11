@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 import { getVersionInfo } from './versionUtils.js';
-import { type HttpRequest } from './types.js';
+import { type HttpRequest, type TracedRequestInit } from './types.js';
 import { trace } from '@opentelemetry/api';
 
 function createRandomId(prefix: string): string {
@@ -48,7 +48,7 @@ export class HttpPipeline {
 
   async execute(
     input: string | URL | Request,
-    init: RequestInit = {}
+    init: TracedRequestInit = {}
   ): Promise<Response> {
     const dispatch = async (
       i: number,
@@ -116,6 +116,8 @@ export class UserAgentPolicy implements HttpPolicy {
   }
 }
 
+const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE']);
+
 export class RetryPolicy implements HttpPolicy {
   id: string;
 
@@ -133,6 +135,9 @@ export class RetryPolicy implements HttpPolicy {
     init: RequestInit,
     next: HttpRequest
   ): Promise<Response> {
+    const method = (
+      init.method ?? (input instanceof Request ? input.method : 'GET')
+    ).toUpperCase();
     let attempt = 0;
     let lastError: Response | undefined;
 
@@ -140,6 +145,21 @@ export class RetryPolicy implements HttpPolicy {
       const response = await next(input, init);
 
       if (response.ok || (response.status < 500 && response.status !== 429)) {
+        return response;
+      }
+      // A POST that failed may still have taken effect, and a 429 would refuse its resent body too.
+      if (
+        !IDEMPOTENT_METHODS.has(method) &&
+        !(init as TracedRequestInit).retrySafe
+      ) {
+        return response;
+      }
+      // Mapbox APIs count requests in fixed windows; a retry before the window ends is refused too.
+      const reset = Number(response.headers.get('x-rate-limit-reset'));
+      if (
+        response.status === 429 &&
+        reset * 1000 - Date.now() > this.maxDelayMs
+      ) {
         return response;
       }
 
