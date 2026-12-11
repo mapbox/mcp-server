@@ -9,7 +9,10 @@ export const MAX_ZOOM = 14;
 const MIN_ZOOM = 5;
 /** Most tiles one call may fetch; the zoom drops until the path fits. */
 export const MAX_TILES = 48;
-const TILE_FETCH_CONCURRENCY = 8;
+// Terrain tiles answer bursts with 429s, so fetch a few at a time.
+const TILE_FETCH_CONCURRENCY = 4;
+/** Pause before the one retry at a coarser zoom after a 429. */
+export const RATE_LIMIT_RETRY_DELAY_MS = 1000;
 const EARTH_RADIUS_M = 6371008.8;
 /** Swings smaller than this don't count toward climb or descent. */
 export const CLIMB_THRESHOLD_M = 2;
@@ -143,35 +146,61 @@ function heightInTile(tile: Tile, fx: number, fy: number): number {
   return top * (1 - ty) + bottom * ty;
 }
 
+export type TerrainOptions = {
+  httpRequest: HttpRequest;
+  accessToken: string;
+  apiEndpoint: string;
+  /** For tests; defaults to setTimeout. */
+  sleep?: (ms: number) => Promise<void>;
+};
+
+/** The distinct tiles `points` fall in at `zoom`. */
+function tileKeys(points: LngLat[], zoom: number): string[] {
+  return [...new Set(points.map((p) => tileKey(p, zoom)))];
+}
+
 /**
  * Elevation in meters at each point, read from Mapbox's terrain DEM tiles
  * at `zoom`. Each tile is fetched once per call. Throws if a tile can't be
- * fetched or decoded, with the HTTP status when there is one.
+ * fetched or decoded, with the HTTP status when there is one, and fetches no
+ * further tiles once one has failed.
  */
 export async function elevationsAt(
   points: LngLat[],
   zoom: number,
-  options: {
-    httpRequest: HttpRequest;
-    accessToken: string;
-    apiEndpoint: string;
-  }
+  options: TerrainOptions
 ): Promise<number[]> {
-  const keys = [...new Set(points.map((p) => tileKey(p, zoom)))];
+  const keys = tileKeys(points, zoom);
   const tiles = new Map<string, Tile>();
   let index = 0;
+  let failed = false;
   const worker = async () => {
-    while (index < keys.length) {
+    while (!failed && index < keys.length) {
       const key = keys[index++];
       const url = new URL(
         `${options.apiEndpoint}v4/${TERRAIN_TILESET}/${key}.pngraw`
       );
       url.searchParams.set('access_token', options.accessToken);
-      const response = await options.httpRequest(url.toString());
-      if (!response.ok) {
-        throw new TerrainTileError(response.status, response.statusText);
+      try {
+        const response = await options.httpRequest(url.toString());
+        if (!response.ok) {
+          throw new TerrainTileError(
+            response.status,
+            response.statusText,
+            keys.length,
+            zoom
+          );
+        }
+        tiles.set(
+          key,
+          decodeTile(new Uint8Array(await response.arrayBuffer()))
+        );
+      } catch (error) {
+        // Promise.all rejects on the first error, but the other workers would
+        // keep fetching; after a 429 that only adds to the burst.
+        failed = true;
+        throw error;
       }
-      tiles.set(key, decodeTile(new Uint8Array(await response.arrayBuffer())));
     }
   };
   await Promise.all(
@@ -191,12 +220,90 @@ export async function elevationsAt(
   });
 }
 
+/**
+ * The zoom to retry at after a 429: the most detailed one below `zoom` that
+ * needs at most a quarter of the tiles, or the coarsest zoom. Undefined when
+ * no coarser zoom needs fewer tiles.
+ */
+export function retryZoom(points: LngLat[], zoom: number): number | undefined {
+  const tiles = tileKeys(points, zoom).length;
+  if (tiles === 1) return undefined;
+  const target = Math.max(1, Math.floor(tiles / 4));
+  for (let z = zoom - 1; z > MIN_ZOOM; z--) {
+    if (tileKeys(points, z).length <= target) return z;
+  }
+  return zoom > MIN_ZOOM && tileKeys(points, MIN_ZOOM).length < tiles
+    ? MIN_ZOOM
+    : undefined;
+}
+
+/**
+ * elevationsAt, retried once at a coarser zoom when terrain tiles answer 429,
+ * which needs fewer requests. Returns the zoom the heights were read at.
+ */
+export async function elevationsWithRetry(
+  points: LngLat[],
+  zoom: number,
+  options: TerrainOptions
+): Promise<{ heights: number[]; zoom: number }> {
+  try {
+    return { heights: await elevationsAt(points, zoom, options), zoom };
+  } catch (error) {
+    const coarser =
+      error instanceof TerrainTileError && error.status === 429
+        ? retryZoom(points, zoom)
+        : undefined;
+    if (coarser === undefined) throw error;
+    const sleep =
+      options.sleep ??
+      ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    await sleep(RATE_LIMIT_RETRY_DELAY_MS);
+    try {
+      return {
+        heights: await elevationsAt(points, coarser, options),
+        zoom: coarser
+      };
+    } catch (retryError) {
+      // Name the call's original size too: the retry alone reads like a small call.
+      const first = error as TerrainTileError;
+      if (
+        retryError instanceof TerrainTileError &&
+        retryError.tiles !== undefined &&
+        first.tiles !== undefined &&
+        first.zoom !== undefined
+      ) {
+        throw new TerrainTileError(
+          retryError.status,
+          retryError.statusText,
+          retryError.tiles,
+          retryError.zoom,
+          { tiles: first.tiles, zoom: first.zoom }
+        );
+      }
+      throw retryError;
+    }
+  }
+}
+
 export class TerrainTileError extends Error {
   constructor(
     readonly status: number,
-    statusText: string
+    readonly statusText: string,
+    readonly tiles?: number,
+    readonly zoom?: number,
+    /** The first try's size, when this is the coarser retry's error. */
+    readonly firstTry?: { tiles: number; zoom: number }
   ) {
-    super(`Terrain tile request failed: ${status} ${statusText}`.trim());
+    const count = (n: number, z?: number) =>
+      `${n} tile${n === 1 ? '' : 's'} at zoom ${z}`;
+    const retried = firstTry
+      ? `, retried after a 429 on one of ${count(firstTry.tiles, firstTry.zoom)}`
+      : '';
+    const size =
+      tiles === undefined ? '' : ` (one of ${count(tiles, zoom)}${retried})`;
+    super(
+      `Terrain tile request failed: ${`${status} ${statusText}`.trim()}${size}`
+    );
   }
 }
 

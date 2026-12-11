@@ -22,11 +22,12 @@ import {
   TerrainTileError,
   chooseZoom,
   climbAndDescent,
-  elevationsAt,
+  elevationsWithRetry,
   pathLength,
   pixelSizeMeters,
   samplePath,
-  type LngLat
+  type LngLat,
+  type TerrainOptions
 } from './terrain.js';
 
 const NOT_A_ROUTE_REF =
@@ -71,7 +72,7 @@ export class ElevationTool extends MapboxApiBasedTool<
     'or a line (`path`, or `route_ref` from a directions_tool or map_matching_tool result) for total climb and descent, the highest and lowest points, and an elevation profile. ' +
     'Use it for questions like "how high is this town?", "how hilly is this bike route?", "how much climbing is on this trail run?" or, for a recorded GPS trace matched with map_matching_tool, "how much did I climb?". ' +
     'Elevations are of the ground (bare earth), not buildings or bridges. ' +
-    'Long paths are read at a coarser resolution (see `resolution_m` in the result), which can undercount small hills.';
+    'Long paths, and calls retried after the terrain tiles were rate limited, are read at a coarser resolution (see `resolution_m` in the result), which can undercount small hills.';
   annotations = {
     title: 'Elevation Tool',
     readOnlyHint: true,
@@ -107,8 +108,12 @@ export class ElevationTool extends MapboxApiBasedTool<
         const points = input.points.map(
           (p) => [p.longitude, p.latitude] as LngLat
         );
-        const heights = await elevationsAt(points, MAX_ZOOM, options);
-        return this.pointsResult(points, heights);
+        const { heights, zoom } = await elevationsWithRetry(
+          points,
+          MAX_ZOOM,
+          options
+        );
+        return this.pointsResult(points, heights, zoom);
       }
 
       let line: LngLat[];
@@ -194,11 +199,15 @@ export class ElevationTool extends MapboxApiBasedTool<
     return coords as LngLat[];
   }
 
-  private pointsResult(points: LngLat[], heights: number[]): CallToolResult {
+  private pointsResult(
+    points: LngLat[],
+    heights: number[],
+    zoom: number
+  ): CallToolResult {
     const out: ElevationOutput = {
       source: TERRAIN_TILESET,
-      zoom: MAX_ZOOM,
-      resolution_m: round(pixelSizeMeters(MAX_ZOOM, points[0][1])),
+      zoom,
+      resolution_m: round(pixelSizeMeters(zoom, points[0][1])),
       points: points.map((p, i) => ({
         longitude: p[0],
         latitude: p[1],
@@ -235,15 +244,18 @@ export class ElevationTool extends MapboxApiBasedTool<
   private async pathResult(
     line: LngLat[],
     drawLine: boolean,
-    options: Parameters<typeof elevationsAt>[2]
+    options: TerrainOptions
   ): Promise<CallToolResult> {
     const length = pathLength(line);
     const finest = pixelSizeMeters(MAX_ZOOM, line[0][1]);
     const spacing = Math.max(finest, length / (MAX_SAMPLES - 1));
     const samples = samplePath(line, spacing);
     const points = samples.map((s) => s.point);
-    const zoom = chooseZoom(points);
-    const heights = await elevationsAt(points, zoom, options);
+    const { heights, zoom } = await elevationsWithRetry(
+      points,
+      chooseZoom(points),
+      options
+    );
 
     const at = (i: number): PathPoint => ({
       longitude: points[i][0],
