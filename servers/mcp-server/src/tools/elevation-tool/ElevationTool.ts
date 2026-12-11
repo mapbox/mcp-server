@@ -72,7 +72,7 @@ export class ElevationTool extends MapboxApiBasedTool<
     'or a line (`path`, or `route_ref` from a directions_tool or map_matching_tool result) for total climb and descent, the highest and lowest points, and an elevation profile. ' +
     'Use it for questions like "how high is this town?", "how hilly is this bike route?", "how much climbing is on this trail run?" or, for a recorded GPS trace matched with map_matching_tool, "how much did I climb?". ' +
     'Elevations are of the ground (bare earth), not buildings or bridges. ' +
-    'Long paths are read at a coarser resolution (see `resolution_m` in the result), which can undercount small hills.';
+    'Long paths, and calls retried after the terrain tiles were rate limited, are read at a coarser resolution (see `resolution_m` in the result), which can undercount small hills.';
   annotations = {
     title: 'Elevation Tool',
     readOnlyHint: true,

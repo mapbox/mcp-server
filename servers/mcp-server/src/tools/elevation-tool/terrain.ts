@@ -258,24 +258,49 @@ export async function elevationsWithRetry(
       options.sleep ??
       ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     await sleep(RATE_LIMIT_RETRY_DELAY_MS);
-    return {
-      heights: await elevationsAt(points, coarser, options),
-      zoom: coarser
-    };
+    try {
+      return {
+        heights: await elevationsAt(points, coarser, options),
+        zoom: coarser
+      };
+    } catch (retryError) {
+      // Name the call's original size too: the retry alone reads like a small call.
+      const first = error as TerrainTileError;
+      if (
+        retryError instanceof TerrainTileError &&
+        retryError.tiles !== undefined &&
+        first.tiles !== undefined &&
+        first.zoom !== undefined
+      ) {
+        throw new TerrainTileError(
+          retryError.status,
+          retryError.statusText,
+          retryError.tiles,
+          retryError.zoom,
+          { tiles: first.tiles, zoom: first.zoom }
+        );
+      }
+      throw retryError;
+    }
   }
 }
 
 export class TerrainTileError extends Error {
   constructor(
     readonly status: number,
-    statusText: string,
-    tiles?: number,
-    zoom?: number
+    readonly statusText: string,
+    readonly tiles?: number,
+    readonly zoom?: number,
+    /** The first try's size, when this is the coarser retry's error. */
+    readonly firstTry?: { tiles: number; zoom: number }
   ) {
+    const count = (n: number, z?: number) =>
+      `${n} tile${n === 1 ? '' : 's'} at zoom ${z}`;
+    const retried = firstTry
+      ? `, retried after a 429 on one of ${count(firstTry.tiles, firstTry.zoom)}`
+      : '';
     const size =
-      tiles === undefined
-        ? ''
-        : ` (one of ${tiles} tile${tiles === 1 ? '' : 's'} at zoom ${zoom})`;
+      tiles === undefined ? '' : ` (one of ${count(tiles, zoom)}${retried})`;
     super(
       `Terrain tile request failed: ${`${status} ${statusText}`.trim()}${size}`
     );

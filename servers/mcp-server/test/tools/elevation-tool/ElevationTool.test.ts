@@ -370,7 +370,7 @@ describe('ElevationTool', () => {
       expect(retried).toBeGreaterThan(0);
     });
 
-    it('says how many tiles at which zoom when the retry is refused too', async () => {
+    it("names both tries' sizes when the retry is refused too", async () => {
       vi.useFakeTimers();
       const { httpRequest, mockHttpRequest } = setupHttpRequest(tooMany);
 
@@ -381,9 +381,15 @@ describe('ElevationTool', () => {
       const result = await pending;
 
       expect(result.isError).toBe(true);
-      expect(textOf(result)).toMatch(
-        /Terrain tile request failed: 429 Too Many Requests \(one of \d+ tiles? at zoom \d+\)/
+      const match = textOf(result).match(
+        /Terrain tile request failed: 429 Too Many Requests \(one of (\d+) tiles? at zoom (\d+), retried after a 429 on one of (\d+) tiles? at zoom (\d+)\)/
       );
+      expect(match).not.toBeNull();
+      const [, retryTiles, retryZoom, firstTiles, firstZoom] =
+        match!.map(Number);
+      expect(firstZoom).toBe(14);
+      expect(retryZoom).toBeLessThan(firstZoom);
+      expect(retryTiles).toBeLessThan(firstTiles);
       // Two attempts, each stopping after its first wave.
       expect(mockHttpRequest.mock.calls.length).toBeLessThanOrEqual(8);
     });

@@ -15,7 +15,11 @@ const pathPointSchema = elevationPointSchema.extend({
 
 export const ElevationOutputSchema = z.object({
   source: z.string().describe('Tileset the elevations were read from'),
-  zoom: z.number().describe('Tile zoom used; lower on long paths'),
+  zoom: z
+    .number()
+    .describe(
+      'Tile zoom used; lower on long paths and after a rate-limited retry'
+    ),
   resolution_m: z
     .number()
     .describe('Ground size of one elevation pixel at that zoom'),
