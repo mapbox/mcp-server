@@ -223,9 +223,8 @@ export class FeedbackTool extends MapboxApiBasedTool<
       };
     }
 
-    // The pipeline's RetryPolicy retries 5xx and 429 responses, POSTs
-    // included. Picking the id here means a retry resends the same item
-    // rather than a second one.
+    // Picking the id here means a retry resends the same item rather than a
+    // second one, so the POST is marked safe to retry.
     const { latitude, longitude } = input.coordinates ?? NO_LOCATION;
     const body = {
       id: randomUUID(),
@@ -244,7 +243,8 @@ export class FeedbackTool extends MapboxApiBasedTool<
     const response = await this.httpRequest(url.toString(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      retrySafe: true
     });
 
     if (!response.ok) {

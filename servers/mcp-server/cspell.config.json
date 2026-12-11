@@ -8,13 +8,11 @@
     "mapbox",
     "mmss",
     "tilequery",
+    "spatialquery",
     "GHSA",
     "mxjg",
     "dataplor",
     "tripadvisor"
   ],
-  "ignorePaths": [
-    "node_modules",
-    "dist"
-  ]
+  "ignorePaths": ["node_modules", "dist"]
 }
