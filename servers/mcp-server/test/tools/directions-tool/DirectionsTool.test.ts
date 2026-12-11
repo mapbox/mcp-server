@@ -1209,6 +1209,42 @@ describe('DirectionsTool', () => {
       });
     }
 
+    it.each([
+      ['depart_at', '2025-06-05 10:30:00', '2025-06-05T10:30'],
+      ['arrive_by', '2025-06-05T10:30:00.000+0200', '2025-06-05T10:30:00+02:00']
+    ])(
+      'puts the normalized %s in the self-fetch ref, so the map asks for the same route',
+      async (field, given, expected) => {
+        const result = await new DirectionsTool({
+          httpRequest: mockHttpRequestForGeometry()
+        }).run(
+          {
+            coordinates: [
+              { longitude: -74.0, latitude: 40.7 },
+              { longitude: -74.01, latitude: 40.71 }
+            ],
+            routing_profile: 'mapbox/driving',
+            [field]: given
+          },
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          {
+            http: { authInfo: { token: tokenFor('account-test-directions') } }
+          } as any
+        );
+
+        expect(result.isError).toBe(false);
+        const ref = (
+          result.structuredContent as { mapboxRender?: { ref?: string } }
+        ).mapboxRender?.ref;
+        const { resolveSelfFetchRef } =
+          await import('../../../src/utils/selfFetchRef.js');
+        const params = resolveSelfFetchRef(ref!)?.selfFetch?.[0]?.params as
+          | Record<string, unknown>
+          | undefined;
+        expect(params?.[field]).toBe(expected);
+      }
+    );
+
     it("attaches a self-fetch mapboxRender ref that carries the call's own params (not server-computed geometry)", async () => {
       const httpRequestFn = mockHttpRequestForGeometry();
       const token = tokenFor('account-test-directions');

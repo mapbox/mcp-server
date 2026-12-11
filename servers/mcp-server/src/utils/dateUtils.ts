@@ -51,7 +51,7 @@ export const normalizeIsoDateTime = (dateTime: string): string | undefined => {
 /** The message for a depart_at or arrive_by the APIs can't take. */
 export const invalidDateTimeMessage = (dateTime: string): string =>
   `Invalid date-time '${dateTime.slice(0, 40)}'. Use ISO 8601 with a time, ` +
-  'such as 2026-07-20T09:30 (local time at the start), 2026-07-20T09:30:00Z or 2026-07-20T09:30:00+02:00.';
+  'such as 2026-07-20T09:30 (local time, no zone), 2026-07-20T09:30:00Z or 2026-07-20T09:30:00+02:00.';
 
 /**
  * The form of `dateTime` to send to the API: normalized when it is a valid
