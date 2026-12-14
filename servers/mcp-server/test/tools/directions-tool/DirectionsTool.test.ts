@@ -763,8 +763,6 @@ describe('DirectionsTool', () => {
       // Invalid format examples
       const invalidFormats = [
         '2025/06/05 10:30:00', // Wrong delimiter
-        '2025-06-05 10:30:00', // Missing T
-        '2025-06-05T10:30:00+0200', // Missing colon in timezone
         '25-6-5T10:30:00Z', // Incorrect date format
         '2025-06-05T10:30:00ZZ', // Double timezone
         '2025-06-05', // Missing time
@@ -783,6 +781,45 @@ describe('DirectionsTool', () => {
 
         expect(result.isError).toBe(true);
       }
+    });
+
+    it.each([
+      ['2025-06-05T10:30:00.000Z', '2025-06-05T10:30:00Z'],
+      ['2025-06-05T10:30Z', '2025-06-05T10:30:00Z'],
+      ['2025-06-05T10:30+02:00', '2025-06-05T10:30:00+02:00'],
+      ['2025-06-05T10:30:00+0200', '2025-06-05T10:30:00+02:00'],
+      ['2025-06-05 10:30:00', '2025-06-05T10:30']
+    ])('sends depart_at %s to the API as %s', async (departAt, expected) => {
+      const { httpRequest, mockHttpRequest } = setupHttpRequest();
+      const result = await new DirectionsTool({ httpRequest }).run({
+        coordinates: [
+          { longitude: -73.989, latitude: 40.733 },
+          { longitude: -73.979, latitude: 40.743 }
+        ],
+        depart_at: departAt
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(mockHttpRequest.mock.calls[0][0]).toContain(
+        `depart_at=${encodeURIComponent(expected)}`
+      );
+    });
+
+    it('names the rejected depart_at value and shows examples', async () => {
+      const { httpRequest, mockHttpRequest } = setupHttpRequest();
+      const result = await new DirectionsTool({ httpRequest }).run({
+        coordinates: [
+          { longitude: -73.989, latitude: 40.733 },
+          { longitude: -73.979, latitude: 40.743 }
+        ],
+        depart_at: 'tomorrow at 9'
+      });
+
+      expect(result.isError).toBe(true);
+      const text = (result.content[0] as { text: string }).text;
+      expect(text).toContain("'tomorrow at 9'");
+      expect(text).toContain('2026-07-20T09:30:00Z');
+      expect(mockHttpRequest).not.toHaveBeenCalled();
     });
 
     it('rejects dates with invalid components', async () => {
@@ -1005,9 +1042,6 @@ describe('DirectionsTool', () => {
         '2025-06-05T1:30:00Z',
         '2025-06-05T10-30-00Z',
 
-        // Missing T separator
-        '2025-06-05 10:30:00Z',
-
         // Completely wrong formats
         '10:30 June 5, 2025',
         'June 5, 2025 10:30 AM',
@@ -1174,6 +1208,42 @@ describe('DirectionsTool', () => {
         } as Response;
       });
     }
+
+    it.each([
+      ['depart_at', '2025-06-05 10:30:00', '2025-06-05T10:30'],
+      ['arrive_by', '2025-06-05T10:30:00.000+0200', '2025-06-05T10:30:00+02:00']
+    ])(
+      'puts the normalized %s in the self-fetch ref, so the map asks for the same route',
+      async (field, given, expected) => {
+        const result = await new DirectionsTool({
+          httpRequest: mockHttpRequestForGeometry()
+        }).run(
+          {
+            coordinates: [
+              { longitude: -74.0, latitude: 40.7 },
+              { longitude: -74.01, latitude: 40.71 }
+            ],
+            routing_profile: 'mapbox/driving',
+            [field]: given
+          },
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          {
+            http: { authInfo: { token: tokenFor('account-test-directions') } }
+          } as any
+        );
+
+        expect(result.isError).toBe(false);
+        const ref = (
+          result.structuredContent as { mapboxRender?: { ref?: string } }
+        ).mapboxRender?.ref;
+        const { resolveSelfFetchRef } =
+          await import('../../../src/utils/selfFetchRef.js');
+        const params = resolveSelfFetchRef(ref!)?.selfFetch?.[0]?.params as
+          | Record<string, unknown>
+          | undefined;
+        expect(params?.[field]).toBe(expected);
+      }
+    );
 
     it("attaches a self-fetch mapboxRender ref that carries the call's own params (not server-computed geometry)", async () => {
       const httpRequestFn = mockHttpRequestForGeometry();

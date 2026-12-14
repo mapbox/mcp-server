@@ -15,7 +15,7 @@ This is an MCP (Model Context Protocol) server that provides AI applications wit
 
 ## Project Structure
 
-The repo is a pnpm workspace. The server is the `@mapbox/mcp-server` package in `servers/mcp-server/`:
+The repo is a pnpm workspace. The DevKit server, `@mapbox/mcp-devkit-server`, is in `servers/devkit/`, and the docs server, `@mapbox/mcp-docs-server`, is in `servers/docs/`. Each has its own CLAUDE.md and AGENTS.md. The rest of this file covers the main server, the `@mapbox/mcp-server` package in `servers/mcp-server/`:
 
 ```
 servers/mcp-server/src/
