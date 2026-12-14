@@ -343,9 +343,7 @@ export class MatrixTool extends MapboxApiBasedTool<
         : '';
 
     return {
-      content: [
-        { type: 'text', text: JSON.stringify(validatedData, null, 2) + note }
-      ],
+      content: [{ type: 'text', text: JSON.stringify(validatedData) + note }],
       structuredContent: validatedData,
       isError: false
     };

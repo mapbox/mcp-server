@@ -52,6 +52,14 @@ servers/mcp-server/test/        # Mirrors src/ structure
 - Resources use URI pattern: `mapbox://resource-name`
 - Example: category list at `mapbox://categories` or `mapbox://categories/{language}`
 
+### Skills
+
+- Skills served over the MCP Skills extension (servers/mcp-server/src/skills/) come from mapbox/mapbox-agent-skills, never from this repo
+- `servers/mcp-server/agent-skills.json` pins the commit (full SHA) and maps each served skill to the tools it needs
+- `npm run fetch-skills` (also run by `prepare` on install and by `npm run build`) generates the gitignored `src/skills/agentSkills.generated.ts`
+- To change a skill: edit it in mapbox-agent-skills, then bump `ref` here; tests fail if a skill names a tool this server doesn't have
+- `--disable-skills` or `DISABLE_SKILLS=true` turns skills off (for plugins that ship their own copies)
+
 ## Essential Workflows
 
 ### Development

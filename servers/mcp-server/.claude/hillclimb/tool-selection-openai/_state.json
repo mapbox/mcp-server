@@ -32,12 +32,7 @@
       "kind": "binary"
     }
   ],
-  "perf_fields": [
-    "tool_calls",
-    "tool_searches",
-    "latency_s",
-    "usage"
-  ],
+  "perf_fields": ["tool_calls", "tool_searches", "latency_s", "usage"],
   "harness_paths": [
     "evals/tool-selection/cases.json",
     "evals/tool-selection/harness.ts"

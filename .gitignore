@@ -179,3 +179,6 @@ servers/*/.claude/hillclimb/*/trajectory/
 /servers/*/test/**/*.d.ts
 /servers/*/test/**/*.d.cts
 /servers/*/test/**/*.d.mts
+
+# Generated from mapbox/mapbox-agent-skills by servers/mcp-server/scripts/fetch-agent-skills.mjs
+/servers/mcp-server/src/skills/agentSkills.generated.ts
