@@ -3,10 +3,7 @@
     "module": "NodeNext",
     "target": "ES2022",
     "moduleResolution": "NodeNext",
-    "lib": [
-      "ES2022",
-      "ESNext"
-    ],
+    "lib": ["ES2022", "ESNext"],
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
