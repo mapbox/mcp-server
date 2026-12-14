@@ -145,7 +145,7 @@ export class CategorySearchTool extends MapboxApiBasedTool<
 
     const baseText =
       input.format === 'json_string'
-        ? JSON.stringify(data, null, 2)
+        ? JSON.stringify(data)
         : this.formatGeoJsonToText(data);
 
     // The map preview fetches its own results directly from the Search Box

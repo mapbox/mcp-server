@@ -36,5 +36,9 @@
       }
     }
   ],
-  "ignorePatterns": ["**/dist/**", "**/node_modules/**"]
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "servers/mcp-server/src/skills/agentSkills.generated.ts"
+  ]
 }

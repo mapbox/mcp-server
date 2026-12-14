@@ -92,9 +92,7 @@ When another tool in this server returns geospatial data, its `structuredContent
 ```json
 {
   "structuredContent": {
-    "routes": [
-      /* ... */
-    ],
+    "routes": [/* ... */],
     "mapboxRender": { "ref": "mapbox://selffetch/directions?data=..." }
   }
 }

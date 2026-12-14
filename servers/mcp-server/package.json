@@ -10,7 +10,7 @@
     "mcp-server": "dist/esm/index.js"
   },
   "scripts": {
-    "build": "tshy && node scripts/build-helpers.cjs generate-version && node scripts/add-shebang.cjs",
+    "build": "node scripts/fetch-agent-skills.mjs && tshy && node scripts/build-helpers.cjs generate-version && node scripts/add-shebang.cjs",
     "changelog:prepare-release": "node scripts/prepare-changelog-release.cjs",
     "check:pack": "node scripts/check-pack.cjs",
     "format": "oxfmt -c ../../.oxfmtrc.json --check src test examples",
@@ -22,6 +22,7 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "lint": "oxlint -c ../../.oxlintrc.json src test examples",
     "lint:fix": "oxlint -c ../../.oxlintrc.json --fix src test examples",
+    "fetch-skills": "node scripts/fetch-agent-skills.mjs",
     "spellcheck": "cspell \"*.md\" \"src/**/*.ts\" \"test/**/*.ts\" \"examples/**/*.ts\"",
     "sync-manifest": "node scripts/sync-manifest-version.cjs",
     "test": "vitest",
@@ -31,7 +32,8 @@
     "eval:tools": "tsx evals/tool-selection/run-eval.mjs",
     "eval:tools:report": "node evals/tool-selection/build-report-lite.mjs .claude/hillclimb/tool-selection",
     "eval:tools:openai": "EVAL_PROVIDER=openai tsx evals/tool-selection/run-eval.mjs --flow .claude/hillclimb/tool-selection-openai",
-    "eval:tools:report:openai": "node evals/tool-selection/build-report-lite.mjs .claude/hillclimb/tool-selection-openai"
+    "eval:tools:report:openai": "node evals/tool-selection/build-report-lite.mjs .claude/hillclimb/tool-selection-openai",
+    "prepare": "node scripts/fetch-agent-skills.mjs"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": "oxlint -c ../../.oxlintrc.json --fix",
@@ -94,6 +96,7 @@
       "./tools": "./src/tools/index.ts",
       "./resources": "./src/resources/index.ts",
       "./prompts": "./src/prompts/index.ts",
+      "./skills": "./src/skills/index.ts",
       "./utils": "./src/utils/index.ts"
     },
     "dialects": [
@@ -141,6 +144,16 @@
       "require": {
         "types": "./dist/commonjs/prompts/index.d.ts",
         "default": "./dist/commonjs/prompts/index.js"
+      }
+    },
+    "./skills": {
+      "import": {
+        "types": "./dist/esm/skills/index.d.ts",
+        "default": "./dist/esm/skills/index.js"
+      },
+      "require": {
+        "types": "./dist/commonjs/skills/index.d.ts",
+        "default": "./dist/commonjs/skills/index.js"
       }
     },
     "./utils": {

@@ -150,6 +150,21 @@ Access the complete list of available category IDs for use with the category sea
 - **Clients with native MCP resource support**: Use the `resources/read` MCP protocol method
 - **Clients without resource support**: Use the `resource_reader_tool` with the resource URI
 
+## Skills
+
+The server also serves **skills**: workflow instructions a client can load when a task calls for them, over the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) (`io.modelcontextprotocol/skills`). Each one is a `SKILL.md` at `skill://<name>/SKILL.md`, listed by `skills/list`.
+
+- **`mapbox-map-display`**: showing tool results with `render_map_tool`, combining several results on one map, hand-placed markers, and when a static image is right instead.
+- **`mapbox-reachability-analysis`**: finding places within a travel time or distance (coffee within a 10 minute walk) and mapping them with the reachable area.
+- **`mapbox-location-grounding`**: answering location questions from live Mapbox data with citations, instead of from training data.
+- **`mapbox-search-patterns`**: choosing the right search tool and parameters for geocoding and POI search.
+
+The skills come from [mapbox/mapbox-agent-skills](https://github.com/mapbox/mapbox-agent-skills), the same skills you can install in Claude Code, Cursor and other assistants. `agent-skills.json` pins the commit and lists which skills this server serves; they're bundled into the package at build time, so nothing is fetched at runtime.
+
+A skill is only served when all the tools it uses are enabled. Client support is still early: ChatGPT imports skills when an app is submitted, and fast-agent and MCP Inspector can read them. Clients without support can still read the `skill://` files as ordinary resources.
+
+To turn skills off, for example when a plugin already ships its own copies of the same skills, start the server with `--disable-skills` or set `DISABLE_SKILLS=true`.
+
 ## Rich Map Previews (`render_map_tool`)
 
 Every geospatial tool in this server (directions, isochrone, search, and more) can display its result as a live, interactive Mapbox GL JS map via **`render_map_tool`** — the server's single visualization primitive. It renders through the **MCP Apps** protocol (`@modelcontextprotocol/ext-apps`) as a self-contained HTML panel directly inside the chat, with a Fullscreen toggle, in supported clients:
@@ -572,6 +587,30 @@ It never returns secret or temporary tokens, and it can't create tokens (that ne
 **Requirements**: listing needs the `tokens:read` scope, the same one the in-chat map already uses to find the default public token. With a `pk.` access token, or when listing fails on the server's own `MAPBOX_ACCESS_TOKEN` and `MAPBOX_PUBLIC_TOKEN` is set, it returns that token instead. A caller with its own bearer token (the hosted server) never gets `MAPBOX_PUBLIC_TOKEN`, and a token restricted to other URLs is never recommended. To leave the tool out, start the server with `--disable-tools list_public_tokens_tool`.
 
 **Example Usage**: "Build me a single-page site that shows our three store locations on a Mapbox map."
+
+#### Datasource tools
+
+Query the user's own data, uploaded to Mapbox as datasources (for example through Data Workbench), with the [Spatial Query API](https://docs.mapbox.com/api/maps/spatial-query/):
+
+- `list_datasources_tool` lists the account's datasources with their names, a page at a time.
+- `get_datasource_tool` describes one: its feature count, bounding box, geometry types, and each property's type, range and most common values, so a filter uses real property names and values.
+- `query_datasource_tool` finds the features in a bounding box or geometry, or closest to one, optionally filtered on their properties. By default it returns a summary sized for a model's context: how many matched, stats over them, and a sample of up to 50 with a representative location each. With `raw: true` it returns the GeoJSON itself, up to 100 KB. It returns the API's errors whole, since they name the valid properties.
+
+**Requirements**: `get_datasource_tool` and `query_datasource_tool` need the `datasources:read` scope, which default public tokens have. `list_datasources_tool` needs `datasources:list` and `datasources:read`; only secret tokens can have `datasources:list`.
+
+**Example Usage**: "Which of my store locations are within 5 km of downtown Denver?"
+
+#### Datasource upload tools
+
+Upload the user's data to Mapbox as a datasource with the Datasources API:
+
+- `upload_datasource_tool` creates a datasource (`mode: "create"`), adds features to one (`"append"`), or replaces its features (`"overwrite"`). It takes the data as an inline GeoJSON FeatureCollection, or, only when the server runs locally over stdio on its own access token, as the path to a local file: GeoJSON, line-delimited or gzip-compressed GeoJSON, KML, GPX, FlatGeobuf and other common formats, up to 300 MB. Sending counts against the call's 45 seconds; if a file doesn't finish sending in time, the tool says nothing was uploaded. Ingestion runs in the background, so the tool waits for it until `wait_seconds` (default 20, at most 45) after the call started, sending time included, and returns the upload's status, the version it produced, and any features that were dropped or changed on the way in.
+- `get_datasource_upload_tool` checks on an upload that was still being ingested when `upload_datasource_tool` returned.
+- `restore_datasource_version_tool` makes a datasource serve an earlier version again. It takes the version to restore: one the user names, or one an earlier result reported. A completed upload reports the version it was built on as `parent_version`, and a restore reports the version it replaced, so either can be reversed. No tool steps back through a datasource's history, which takes one request per version.
+
+**Requirements**: `upload_datasource_tool` needs the `datasources:write` and `datasources:read` scopes, as does `restore_datasource_version_tool`. `get_datasource_upload_tool` needs `datasources:read`.
+
+**Example Usage**: "Save these five store locations as a datasource called stores." / "Undo that last upload."
 
 # Development
 

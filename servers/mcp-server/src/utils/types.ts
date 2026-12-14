@@ -7,6 +7,8 @@ import type { Span } from '@opentelemetry/api';
  * Enhanced RequestInit with tracing context
  */
 export interface TracedRequestInit extends RequestInit {
+  /** A POST whose retry can't repeat its effect, such as one carrying a client-chosen id. */
+  retrySafe?: boolean;
   tracingContext?: {
     parentSpan?: Span;
     sessionId?: string;

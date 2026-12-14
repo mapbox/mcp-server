@@ -174,7 +174,7 @@ export class ReverseGeocodeTool extends MapboxApiBasedTool<
 
     if (input.format === 'json_string') {
       return {
-        content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+        content: [{ type: 'text', text: JSON.stringify(data) }],
         structuredContent: data as unknown as Record<string, unknown>,
         isError: false
       };
