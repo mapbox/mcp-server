@@ -17,6 +17,7 @@
   - **Clients:** ChatGPT imports skills when an app is submitted (up to 5, which is why the list stays short), and fast-agent and MCP Inspector can read them. Claude doesn't support the extension yet.
   - **Import:** `@mapbox/mcp-server/skills` exports `ALL_SKILLS`, `AGENT_SKILLS_SOURCE` (the pinned repo and commit), `installSkillsTo(server, skills)` and `loadSkills(skills)`, so the hosted server can serve the same ones. A server built per request should load the catalog once with `loadSkills` and `attach()` it to each server.
   - **Testing:** tests for the frontmatter, listing, getting and reading every file through the SDK's `SkillsClient` (which checks sizes, digests and frontmatter the way hosts do), the unknown-skill error, one catalog serving several servers, an invalid skill failing to load, tool filtering, and that every skill meets the Agent Skills name and size limits and names only real tools.
+- **Routes show live traffic (#357).** `driving-traffic` routes on the map are colored by live congestion: moderate, heavy and severe stretches in the Traffic overlay's orange, red and dark red, the rest in the usual route blue. The map app already asked the Directions API for congestion and then drew one blue line. The legend lists only the levels the route has, and a route that's light all the way, or uses another profile, stays one blue line.
 
 ### Improvements
 
