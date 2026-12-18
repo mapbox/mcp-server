@@ -52,9 +52,7 @@ export const JobSchema = z.object({
   version: z
     .string()
     .optional()
-    .describe(
-      'The version the job publishes, which maps show once it succeeds'
-    ),
+    .describe('The tileset version associated with this job'),
   cu: z
     .number()
     .optional()
@@ -93,11 +91,12 @@ export function toJob(tileset: string, job: ApiJob): Job {
 export function describeJob(job: Job): string {
   const name = `\`${job.tileset}\``;
   if (SUCCEEDED.has(job.stage)) {
+    const target = job.version ? `version ${job.version} of ${name}` : name;
     const cost = job.cu === undefined ? '' : ` It used ${job.cu} CU.`;
-    return `Published ${name}: maps now show version ${job.version}.${cost}`;
+    return `Job ${job.job_id} published ${target}.${cost}`;
   }
   if (job.stage === 'failed') {
-    return `Publishing ${name} failed: ${job.errors.join('; ') || 'no reason given'}. Maps still show the previous version.`;
+    return `Publishing ${name} failed: ${job.errors.join('; ') || 'no reason given'}.`;
   }
   if (job.stage === 'superseded') {
     return `Job ${job.job_id} for ${name} was superseded by a later publish.`;

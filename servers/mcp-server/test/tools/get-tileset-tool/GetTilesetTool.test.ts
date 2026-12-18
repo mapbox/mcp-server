@@ -40,7 +40,7 @@ describe('GetTilesetTool', () => {
       },
       [`GET ${TILESET}/jobs`]: {
         status: 200,
-        body: [apiJob('success', { cu: 1.5 })]
+        body: [apiJob('success', { cu: 1.5, version: undefined })]
       }
     });
     const result = await new GetTilesetTool({ httpRequest }).run(
@@ -55,7 +55,9 @@ describe('GetTilesetTool', () => {
       recipe,
       latest_job: { job_id: 'job1', stage: 'success', done: true, cu: 1.5 }
     });
-    expect(textOf(result)).toContain('maps now show version v2');
+    expect(textOf(result)).toContain(
+      'Job job1 published `penny.trees`. It used 1.5 CU.'
+    );
   });
 
   it('describes a tileset with no recipe or jobs yet', async () => {

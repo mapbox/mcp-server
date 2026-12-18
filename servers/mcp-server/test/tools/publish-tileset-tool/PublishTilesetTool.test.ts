@@ -114,7 +114,7 @@ describe('PublishTilesetTool', () => {
       version: 'v2'
     });
     expect(textOf(result)).toContain(
-      'Published `penny.trees`: maps now show version v2. It used 12.1 CU.'
+      'Job job1 published version v2 of `penny.trees`. It used 12.1 CU.'
     );
   });
 
@@ -151,6 +151,7 @@ describe('PublishTilesetTool', () => {
     );
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('failed: source too large');
+    expect(textOf(result)).not.toContain('previous version');
   });
 
   it('publishes nothing on a stale quote', async () => {
