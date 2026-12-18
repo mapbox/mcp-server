@@ -517,7 +517,11 @@ describe('PublishTilesetTool', () => {
   it('gives the pricing page with a quote', async () => {
     const { tool: t } = tool({ [QUOTE]: ready });
     const result = await t.run({ tileset: 'trees' }, withToken);
-    expect(textOf(result)).toContain('Give the cost in CU as quoted');
+    expect(textOf(result)).toContain('Show the quoted estimate in CU');
+    expect(textOf(result)).toContain(
+      "charges depend on the account's pricing plan"
+    );
+    expect(textOf(result)).not.toContain('billed per CU');
     expect(textOf(result)).toContain(
       'https://console.mapbox.com/account/statistics/'
     );

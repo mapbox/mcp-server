@@ -186,7 +186,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
   private async quoted(call: Call, quote: ReadyQuote): Promise<CallToolResult> {
     const running = await this.runningJob(call);
     const cost = (name: string) =>
-      `Publishing ${name} is estimated at ${quote.cu} CU, billed to the account.` +
+      `Compute usage for publishing ${name} is estimated at ${quote.cu} CU.` +
       (quote.message ? ` ${trimPeriod(quote.message)}.` : '') +
       (running === 'unknown'
         ? ` It couldn't be checked whether a publish of ${name} is already running; check with get_tileset_tool before the user agrees.`
@@ -214,7 +214,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
         [cost(call.tileset), BILLING, preview && `You can ${preview}`]
           .filter(Boolean)
           .join('\n\n'),
-        'Publish and pay this cost',
+        'Publish and accept applicable charges',
         call.signal
       )
     ) {
@@ -232,8 +232,8 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       case 'failed':
         return result(
           output,
-          `${cost(name)} Nothing was published. ${COST_NOTE} Tell the user the cost; only once they agree, ` +
-            `call again with quote_id "${quote.id}".${preview ? ` The user can ${preview}` : ''}`
+          `${cost(name)} Nothing was published. ${COST_NOTE}Ask the user to approve publishing. ` +
+            `Call again with quote_id "${quote.id}" only once they agree.${preview ? ` The user can ${preview}` : ''}`
         );
     }
   }
