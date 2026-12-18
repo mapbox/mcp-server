@@ -25,10 +25,7 @@ export async function confirmInApp(
   signal?: AbortSignal
 ): Promise<Confirmation> {
   signal?.throwIfAborted();
-  if (
-    !server ||
-    server.server.getClientCapabilities?.()?.elicitation === undefined
-  ) {
+  if (!server?.server.getClientCapabilities?.()?.elicitation?.form) {
     return 'unavailable';
   }
   try {
