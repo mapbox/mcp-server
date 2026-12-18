@@ -3,7 +3,9 @@
 
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
+import type { ToolExecutionContext } from '../../utils/tracing.js';
 import type { HttpRequest } from '../../utils/types.js';
+import { requestSignal } from '../shared/confirmInApp.js';
 import {
   NO_ACCOUNT,
   errorResult,
@@ -29,6 +31,16 @@ import {
   UpdateTilesetRecipeOutputSchema,
   type UpdateTilesetRecipeOutput
 } from './UpdateTilesetRecipeTool.output.schema.js';
+
+// PUT replaces the whole recipe. Queue updates per tileset in this process
+// so each add reads after the previous write finishes. A simpler local option
+// is to reject overlapping calls and ask the caller to retry.
+//
+// A stale GET can still miss that write, and Data Workbench or another server
+// can edit the recipe between GET and PUT. The API could catch both cases by
+// enforcing If-Match against the working recipe's revision. On HTTP 412, an
+// add should read the recipe again and merge the requested layers.
+const pendingUpdates = new Map<string, Promise<void>>();
 
 export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
   typeof UpdateTilesetRecipeInputSchema,
@@ -59,7 +71,8 @@ export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
 
   protected async execute(
     input: UpdateTilesetRecipeInput,
-    accessToken: string
+    accessToken: string,
+    context: ToolExecutionContext
   ): Promise<CallToolResult> {
     const id = fullTilesetId(accessToken, input.tileset);
     if (!id) return errorResult(NO_ACCOUNT);
@@ -68,17 +81,40 @@ export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
     if (input.add && input.recipe) {
       return errorResult('add works with layers, not with a full recipe.');
     }
-    const merged = input.add
-      ? await this.addToExisting(accessToken, id, resolved.recipe)
-      : resolved;
-    if ('error' in merged) return merged.error;
 
+    const signal = requestSignal(context);
+    const previous = pendingUpdates.get(id);
+    const current = Promise.withResolvers<void>();
+    pendingUpdates.set(id, current.promise);
+    try {
+      if (previous) {
+        await previous;
+        signal?.throwIfAborted();
+      }
+      const merged = input.add
+        ? await this.addToExisting(accessToken, id, resolved.recipe)
+        : resolved;
+      if ('error' in merged) return merged.error;
+
+      signal?.throwIfAborted();
+      return await this.putRecipe(accessToken, id, merged.recipe);
+    } finally {
+      current.resolve();
+      if (pendingUpdates.get(id) === current.promise) pendingUpdates.delete(id);
+    }
+  }
+
+  private async putRecipe(
+    accessToken: string,
+    id: string,
+    recipe: Recipe
+  ): Promise<CallToolResult> {
     const response = await this.httpRequest(
       tilesetsUrl(accessToken, `${id}/recipe`).toString(),
       {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(merged.recipe)
+        body: JSON.stringify(recipe)
       }
     );
     if (response.status === 404) return noTileset(id);
@@ -94,7 +130,7 @@ export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
     const output: UpdateTilesetRecipeOutput = {
       id,
       workbench_url: workbenchUrl(id),
-      recipe: merged.recipe
+      recipe
     };
     return okResult(
       `Updated the recipe of \`${id}\`. Maps show the change once it is published with publish_tileset_tool.${workbenchHint(id)}`,
