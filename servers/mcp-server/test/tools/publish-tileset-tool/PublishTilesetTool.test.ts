@@ -420,7 +420,7 @@ describe('PublishTilesetTool', () => {
         elicitInput,
         server: {
           server: {
-            getClientCapabilities: () => ({ elicitation: {} }),
+            getClientCapabilities: () => ({ elicitation: { form: {} } }),
             elicitInput,
             sendLoggingMessage: vi.fn()
           },
