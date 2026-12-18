@@ -39,7 +39,9 @@ describe('GetTilesetJobTool', () => {
       httpRequest,
       sleep: async () => {}
     }).run({ tileset: 'trees', job_id: 'job1', wait_seconds: 30 }, withToken);
-    expect(textOf(result)).toContain('maps now show version v2');
+    expect(textOf(result)).toBe(
+      'Job job1 published version v2 of `penny.trees`.'
+    );
   });
 
   it('says what went wrong reading the job', async () => {
