@@ -32,7 +32,6 @@ import { BILLING, COST_NOTE } from '../shared/tilesetPricing.js';
 import { confirmInApp, requestSignal } from '../shared/confirmInApp.js';
 import {
   describeJob,
-  latestJobPath,
   publishStatus,
   toJob,
   waitForJob,
@@ -189,7 +188,7 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       `Compute usage for publishing ${name} is estimated at ${quote.cu} CU.` +
       (quote.message ? ` ${trimPeriod(quote.message)}.` : '') +
       (running === 'unknown'
-        ? ` It couldn't be checked whether a publish of ${name} is already running; check with get_tileset_tool before the user agrees.`
+        ? ` It couldn't be checked whether a publish of ${name} is already running. Check its job history before the user agrees.`
         : running.id
           ? ` A publish of ${name} is already running (job ${running.id}); publishing again is billed again.`
           : '');
@@ -240,13 +239,18 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
 
   private async runningJob(call: Call): Promise<RunningJob> {
     try {
-      const response = await this.request(call, latestJobPath(call.tileset));
+      // Deduplication can supersede newer queued jobs while an older publish keeps running.
+      const response = await this.request(
+        call,
+        `${call.tileset}/jobs?limit=10`
+      );
       if (response.status === 404) return {};
       if (!response.ok) return 'unknown';
-      const [latest] = (await response.json()) as ApiJob[];
-      return latest && !toJob(call.tileset, latest).done
-        ? { id: latest.id }
-        : {};
+      const jobs = (await response.json()) as ApiJob[];
+      const running = jobs.find((job) => !toJob(call.tileset, job).done);
+      if (running) return { id: running.id };
+      const allSuperseded = jobs.every((job) => job.stage === 'superseded');
+      return allSuperseded && response.headers.has('link') ? 'unknown' : {};
     } catch {
       return 'unknown';
     }

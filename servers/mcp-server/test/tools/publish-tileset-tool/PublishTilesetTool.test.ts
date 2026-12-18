@@ -176,12 +176,20 @@ describe('PublishTilesetTool', () => {
     expect(textOf(result)).toContain('billed twice');
   });
 
-  it('warns when a publish of the tileset is already running', async () => {
-    const { tool: t } = tool({
+  it.each([
+    ['a queued publish', [apiJob('queued')]],
+    [
+      'a publish still processing after a newer job was superseded',
+      [apiJob('superseded', { id: 'job2' }), apiJob('processing')]
+    ]
+  ])('warns about %s', async (_, body) => {
+    const { tool: t, mockHttpRequest } = tool({
       [QUOTE]: ready,
-      [`GET ${TILESET}/jobs`]: { status: 200, body: [apiJob('queued')] }
+      [`GET ${TILESET}/jobs`]: { status: 200, body }
     });
     const result = await t.run({ tileset: 'trees' }, withToken);
+    const url = new URL(mockHttpRequest.mock.calls[1][0]);
+    expect(Number(url.searchParams.get('limit'))).toBeGreaterThan(1);
     expect(structuredOf<PublishTilesetOutput>(result).running_job_id).toBe(
       'job1'
     );
@@ -189,6 +197,30 @@ describe('PublishTilesetTool', () => {
       'already running (job job1); publishing again is billed again'
     );
   });
+
+  it.each([
+    ['superseded', true],
+    ['success', undefined]
+  ] as const)(
+    'checks a page of %s jobs in one request',
+    async (stage, unknown) => {
+      const { tool: t, calls } = tool({
+        [QUOTE]: ready,
+        [`GET ${TILESET}/jobs`]: {
+          status: 200,
+          body: [apiJob(stage)],
+          headers: {
+            link: `<https://api.mapbox.com${TILESET}/jobs?start=abc>; rel="next"`
+          }
+        }
+      });
+      const result = await t.run({ tileset: 'trees' }, withToken);
+      expect(calls()).toEqual([QUOTE, `GET ${TILESET}/jobs`]);
+      expect(
+        structuredOf<PublishTilesetOutput>(result).running_job_unknown
+      ).toBe(unknown);
+    }
+  );
 
   it('says when the publish had nothing to do', async () => {
     const { tool: t } = tool({
