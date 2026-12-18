@@ -6,6 +6,7 @@ import { UpdateTilesetRecipeTool } from '../../../src/tools/update-tileset-recip
 import { textOf } from '../../utils/resultTestUtils.js';
 import { TILESET, routes, withToken } from '../tilesets/tilesetRoutes.js';
 
+const GET = `GET ${TILESET}/recipe`;
 const PUT = `PUT ${TILESET}/recipe`;
 
 describe('UpdateTilesetRecipeTool', () => {
@@ -79,6 +80,58 @@ describe('UpdateTilesetRecipeTool', () => {
       const sent = JSON.parse(mockHttpRequest.mock.calls[1][1].body);
       expect(sent.layers.trees).toEqual(existing.layers.trees);
       expect(sent.layers.parks.source).toBe('mapbox://datasource/penny/parks');
+    });
+
+    it('keeps both additions when calls overlap on the same tileset', async () => {
+      const { httpRequest, mockHttpRequest, calls } = routes({});
+      let recipe = existing;
+      mockHttpRequest.mockImplementation(async (_, init) => {
+        if (init.method === 'PUT') recipe = JSON.parse(init.body);
+        return Response.json({ recipe });
+      });
+      const add = (tileset: string, datasource: string) =>
+        new UpdateTilesetRecipeTool({ httpRequest }).run(
+          { tileset, add: true, layers: [{ datasource }] },
+          withToken
+        );
+
+      const results = await Promise.all([
+        add('trees', 'parks'),
+        add('penny.trees', 'rivers')
+      ]);
+
+      expect(results.map((result) => result.isError)).toEqual([false, false]);
+      expect(Object.keys(recipe.layers)).toEqual(['trees', 'parks', 'rivers']);
+      expect(calls()).toEqual([GET, PUT, GET, PUT]);
+    });
+
+    it('lets other tilesets proceed and releases the next add after a failed write', async () => {
+      const other = 'PUT /tilesets/v2/org.trees/recipe';
+      const { httpRequest, mockHttpRequest, calls } = routes({
+        [GET]: { status: 200, body: { recipe: existing } },
+        [PUT]: { status: 200 },
+        [other]: { status: 200 }
+      });
+      mockHttpRequest.mockRejectedValueOnce(new Error('connection lost'));
+      const tool = new UpdateTilesetRecipeTool({ httpRequest });
+      const update = (tileset: string, add = false) =>
+        tool.run(
+          { tileset, add, layers: [{ datasource: 'parks' }] },
+          withToken
+        );
+
+      const results = await Promise.all([
+        update('trees'),
+        update('trees', true),
+        update('org.trees')
+      ]);
+
+      expect(calls()).toEqual([PUT, other, GET, PUT]);
+      expect(results.map((result) => result.isError)).toEqual([
+        true,
+        false,
+        false
+      ]);
     });
 
     it('refuses a layer name the tileset already has, changing nothing', async () => {
