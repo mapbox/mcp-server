@@ -1,7 +1,7 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { DeleteTilesetTool } from '../../../src/tools/delete-tileset-tool/DeleteTilesetTool.js';
 import { textOf } from '../../utils/resultTestUtils.js';
 import { TILESET, routes, withToken } from '../tilesets/tilesetRoutes.js';
@@ -62,6 +62,23 @@ describe('DeleteTilesetTool', () => {
       expect(textOf(result)).toContain('nothing was deleted');
     }
   );
+
+  it('ignores a late approval after the tool call is cancelled', async () => {
+    const { httpRequest, calls } = routes({});
+    const controller = new AbortController();
+    const { signal } = controller;
+    const elicitInput = vi.fn(async () => {
+      controller.abort();
+      return { action: 'accept', content: { confirm: true } };
+    });
+    const tool = new DeleteTilesetTool({ httpRequest });
+    tool.installTo(inApp(elicitInput));
+
+    const mcpReq = { ...withToken.mcpReq, signal };
+    await tool.run({ tileset: 'trees' }, { ...withToken, mcpReq });
+    expect(elicitInput).toHaveBeenCalledWith(expect.anything(), { signal });
+    expect(calls()).toEqual([]);
+  });
 
   it('deletes once the user confirms in the app', async () => {
     const { httpRequest, calls } = routes({

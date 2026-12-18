@@ -443,6 +443,24 @@ describe('PublishTilesetTool', () => {
       );
     });
 
+    it('ignores a late approval after the tool call is cancelled', async () => {
+      const { tool: t, calls } = tool({ [QUOTE]: ready });
+      const controller = new AbortController();
+      const { signal } = controller;
+      const app = appAsking(async () => {
+        controller.abort();
+        return { action: 'accept', content: { confirm: true } };
+      });
+      t.installTo(app.server);
+
+      const mcpReq = { ...withToken.mcpReq, signal };
+      await t.run({ tileset: 'trees' }, { ...withToken, mcpReq });
+      expect(app.elicitInput).toHaveBeenCalledWith(expect.anything(), {
+        signal
+      });
+      expect(calls()).not.toContain(PUBLISH);
+    });
+
     it('falls back to asking in chat when the prompt fails', async () => {
       const { tool: t, calls } = tool({ [QUOTE]: ready });
       t.installTo(

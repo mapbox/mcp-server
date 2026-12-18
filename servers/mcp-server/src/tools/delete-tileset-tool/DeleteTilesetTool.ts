@@ -3,6 +3,7 @@
 
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
+import type { ToolExecutionContext } from '../../utils/tracing.js';
 import type { HttpRequest } from '../../utils/types.js';
 import {
   NO_ACCOUNT,
@@ -22,7 +23,7 @@ import {
   type DeleteTilesetInput
 } from './DeleteTilesetTool.input.schema.js';
 import { DeleteTilesetOutputSchema } from './DeleteTilesetTool.output.schema.js';
-import { confirmInApp } from '../shared/confirmInApp.js';
+import { confirmInApp, requestSignal } from '../shared/confirmInApp.js';
 
 export class DeleteTilesetTool extends MapboxApiBasedTool<
   typeof DeleteTilesetInputSchema,
@@ -51,14 +52,17 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
 
   protected async execute(
     input: DeleteTilesetInput,
-    accessToken: string
+    accessToken: string,
+    context: ToolExecutionContext
   ): Promise<CallToolResult> {
     const id = fullTilesetId(accessToken, input.tileset);
     if (!id) return errorResult(NO_ACCOUNT);
+    const signal = requestSignal(context);
     const confirmation = await confirmInApp(
       this.activeServer,
       `Delete tileset ${id}? Maps and styles using it stop showing it, and it can't be undone. Its datasources are kept.`,
-      'Delete this tileset'
+      'Delete this tileset',
+      signal
     );
     if (confirmation === 'failed') {
       return errorResult(
@@ -74,6 +78,7 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
         }
       );
     }
+    signal?.throwIfAborted();
     const response = await this.httpRequest(
       tilesetsUrl(accessToken, id).toString(),
       { method: 'DELETE' }

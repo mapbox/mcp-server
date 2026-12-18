@@ -3,6 +3,7 @@
 
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
+import type { ToolExecutionContext } from '../../utils/tracing.js';
 import type { HttpRequest, TracedRequestInit } from '../../utils/types.js';
 import {
   NO_ACCOUNT,
@@ -28,7 +29,7 @@ import {
   workbenchUrl
 } from '../shared/tilesets.js';
 import { BILLING, COST_NOTE } from '../shared/tilesetPricing.js';
-import { confirmInApp } from '../shared/confirmInApp.js';
+import { confirmInApp, requestSignal } from '../shared/confirmInApp.js';
 import {
   describeJob,
   latestJobPath,
@@ -64,6 +65,7 @@ interface Call {
   tileset: string;
   accessToken: string;
   started: number;
+  signal?: AbortSignal;
 }
 
 export class PublishTilesetTool extends MapboxApiBasedTool<
@@ -106,14 +108,15 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
 
   protected async execute(
     input: PublishTilesetInput,
-    accessToken: string
+    accessToken: string,
+    context: ToolExecutionContext
   ): Promise<CallToolResult> {
     const tileset = fullTilesetId(accessToken, input.tileset);
     if (!tileset) return errorResult(NO_ACCOUNT);
     const call = { tileset, accessToken, started: Date.now() };
     return input.quote_id
       ? this.publish(call, input.quote_id, input.wait_seconds)
-      : this.quote(call);
+      : this.quote({ ...call, signal: requestSignal(context) });
   }
 
   private request(call: Call, path: string, init: TracedRequestInit = {}) {
@@ -211,10 +214,12 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
         [cost(call.tileset), BILLING, preview && `You can ${preview}`]
           .filter(Boolean)
           .join('\n\n'),
-        'Publish and pay this cost'
+        'Publish and pay this cost',
+        call.signal
       )
     ) {
       case 'confirmed':
+        call.signal?.throwIfAborted();
         // The user may have taken most of the client's timeout to answer, so the publish gets a fresh
         // budget and returns once the job is accepted, leaving the wait to get_tileset_job_tool.
         return this.publish({ ...call, started: Date.now() }, quote.id, 0);
