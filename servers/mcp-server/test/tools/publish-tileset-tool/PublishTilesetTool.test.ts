@@ -604,9 +604,10 @@ describe('PublishTilesetTool', () => {
 
       const mcpReq = { ...withToken.mcpReq, signal };
       await t.run({ tileset: 'trees' }, { ...withToken, mcpReq });
-      expect(app.elicitInput).toHaveBeenCalledWith(expect.anything(), {
-        signal
-      });
+      expect(app.elicitInput).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ signal })
+      );
       expect(calls()).not.toContain(PUBLISH);
     });
 

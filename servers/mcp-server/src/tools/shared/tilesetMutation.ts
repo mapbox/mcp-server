@@ -16,8 +16,8 @@ type MutationOutcome =
   | { status: 'not_sent'; reason: string }
   | { status: 'unknown'; reason: string; pending?: Promise<Response> };
 
-/** Only race the caller's deadline against an outstanding network request.
- * Once the server responds, its status and error body determine the outcome. */
+/** A deadline before the response arrives leaves the write outcome unknown.
+ * Once headers arrive, keep the API status even if the error body stalls. */
 export async function mutateTileset(
   httpRequest: HttpRequest,
   url: URL,
@@ -37,7 +37,6 @@ export async function mutateTileset(
     if (!waiting) stopped.resolve();
   };
   signal?.addEventListener('abort', onAbort, { once: true });
-  let response: Response;
   try {
     const pending = httpRequest(url.toString(), {
       ...request,
@@ -60,24 +59,33 @@ export async function mutateTileset(
         }
       }
     });
-    const result = await Promise.race([pending, stopped.promise]);
-    if (!result) {
+    const response = await Promise.race([pending, stopped.promise]);
+    if (!response) {
       return { status: 'unknown', reason: reasonOf(signal?.reason), pending };
     }
-    response = result;
+
+    const alreadyGone =
+      request.method === 'DELETE' && response.status === 404 && hadServerError;
+    if (response.ok || alreadyGone) return { status: 'written', alreadyGone };
+
+    // An interrupted retry wait returns the previous response without resolving stopped.
+    if (signal?.aborted) stopped.resolve();
+    const reading = tilesetsErrorMessage(response);
+    // Preserve recipe validation errors. For a slow DELETE response, fall back to the status.
+    const detail =
+      request.method === 'DELETE'
+        ? await Promise.race([reading, stopped.promise])
+        : await reading;
+    const message =
+      detail ?? `${response.status} ${response.statusText}`.trim();
+    // A refused retry cannot rule out an earlier write taking effect before a 5xx.
+    if (response.status >= 500 || hadServerError) {
+      return { status: 'unknown', reason: message };
+    }
+    return { status: 'rejected', response, message };
   } catch (error) {
     return { status: 'unknown', reason: reasonOf(error) };
   } finally {
     signal?.removeEventListener('abort', onAbort);
   }
-
-  const alreadyGone =
-    request.method === 'DELETE' && response.status === 404 && hadServerError;
-  if (response.ok || alreadyGone) return { status: 'written', alreadyGone };
-  const message = await tilesetsErrorMessage(response);
-  // A refused retry cannot rule out an earlier write taking effect before a 5xx.
-  if (response.status >= 500 || hadServerError) {
-    return { status: 'unknown', reason: message };
-  }
-  return { status: 'rejected', response, message };
 }

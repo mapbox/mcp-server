@@ -28,6 +28,7 @@ import {
 } from './DeleteTilesetTool.input.schema.js';
 import { DeleteTilesetOutputSchema } from './DeleteTilesetTool.output.schema.js';
 import { confirmInApp, requestSignal } from '../shared/confirmInApp.js';
+import { budget, MAX_WAIT_SECONDS } from '../shared/callBudget.js';
 
 const CONFIRMATION_MINUTES = 5;
 
@@ -64,14 +65,20 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
   ): Promise<CallToolResult> {
     const id = fullTilesetId(accessToken, input.tileset);
     if (!id) return errorResult(NO_ACCOUNT);
+    const started = Date.now();
     const signal = requestSignal(context);
     const prompt = `Delete tileset ${id}? Maps and styles using it stop showing it, and it can't be undone. Its datasources are kept.`;
     const confirmation = await confirmInApp(
       this.activeServer,
       prompt,
       'Delete this tileset',
-      signal
+      { started, signal }
     );
+    if (confirmation === 'timed_out') {
+      return errorResult(
+        `Confirmation to delete \`${id}\` timed out. Nothing was deleted. Call again to request a new confirmation.`
+      );
+    }
     if (confirmation === 'failed') {
       return errorResult(
         `Couldn't confirm deletion of \`${id}\` in the app. Nothing was deleted.`
@@ -116,11 +123,12 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
       temporaryResourceManager.delete(uri);
     }
 
+    const timeout = budget(started, MAX_WAIT_SECONDS * 1000);
     const outcome = await mutateTileset(
       this.httpRequest,
       tilesetsUrl(accessToken, id),
       { method: 'DELETE' },
-      signal
+      signal ? AbortSignal.any([signal, timeout]) : timeout
     );
     switch (outcome.status) {
       case 'written':
