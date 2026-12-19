@@ -34,15 +34,16 @@ export type FeatureCollection = {
   features: Feature[];
 };
 
-export interface MapAppLayer {
-  /** Unique within the payload — used as both source id and layer id. */
+interface MapAppLayerBase {
+  /** Unique within the payload; the layer id, and an inline layer's source id. */
   id: string;
   type: 'fill' | 'line' | 'circle' | 'symbol';
-  data: Feature | FeatureCollection;
   /** Mapbox Style spec paint object, passed through to addLayer. */
   paint?: Record<string, unknown>;
   /** Mapbox Style spec layout object, passed through to addLayer. */
   layout?: Record<string, unknown>;
+  /** Mapbox Style spec filter expression, passed through to addLayer. */
+  filter?: unknown[];
   /**
    * Where to place this layer relative to the Standard base style's own
    * layers ('bottom' | 'middle' | 'top'). Omit to keep the current
@@ -50,6 +51,13 @@ export interface MapAppLayer {
    */
   slot?: 'bottom' | 'middle' | 'top';
 }
+
+/** Inline GeoJSON, or one source layer of a published vector tileset. */
+export type MapAppLayer = MapAppLayerBase &
+  (
+    | { data: Feature | FeatureCollection; tileset?: never }
+    | { tileset: string; sourceLayer: string; data?: never }
+  );
 
 /**
  * Standard base-style config properties (`map.setConfigProperty('basemap',
@@ -234,7 +242,10 @@ const FeatureCollectionSchema = z.object({
 const MapAppLayerSchema = z.object({
   id: z.string(),
   type: z.enum(['fill', 'line', 'circle', 'symbol']),
-  data: z.union([FeatureSchema, FeatureCollectionSchema]),
+  data: z.union([FeatureSchema, FeatureCollectionSchema]).optional(),
+  tileset: z.string().optional(),
+  sourceLayer: z.string().optional(),
+  filter: z.array(z.unknown()).optional(),
   paint: z.record(z.string(), z.unknown()).optional(),
   layout: z.record(z.string(), z.unknown()).optional(),
   slot: z.enum(['bottom', 'middle', 'top']).optional()

@@ -148,7 +148,7 @@ describe('PublishTilesetTool', () => {
       version: 'v2'
     });
     expect(textOf(result)).toContain(
-      'Job job1 published version v2 of `penny.trees`. It used 12.1 CU.'
+      'Job job1 published version v2 of `penny.trees`. It used 12.1 CU. To see it, call render_map_tool'
     );
   });
 

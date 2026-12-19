@@ -167,7 +167,7 @@ function loadScriptSandbox(options?: {
   // Like a browser's ResizeObserver: the test calls resizeObserved() where
   // the browser would report a new size for an observed element.
   const resizeCallbacks: Array<{ target: unknown; cb: () => void }> = [];
-  const mapHandlers: Record<string, Array<() => void>> = {};
+  const mapHandlers: Record<string, Array<(e?: unknown) => void>> = {};
   const markerElements: FakeElement[] = [];
   const webMcpTools: Record<string, WebMcpTool> = {};
   const flyToCalls: Array<Record<string, unknown>> = [];
@@ -198,9 +198,12 @@ function loadScriptSandbox(options?: {
       querySelector: (selector: string) =>
         selector === '.mapboxgl-ctrl-top-left' ? topLeftCorner : null
     }),
-    on: (event: string, cb: () => void) => {
+    on: (event: string, cb: (e?: unknown) => void) => {
       if (event === 'load') cb();
       else (mapHandlers[event] ??= []).push(cb);
+    },
+    off: (event: string, cb: (e?: unknown) => void) => {
+      mapHandlers[event] = (mapHandlers[event] ?? []).filter((h) => h !== cb);
     },
     // Mirrors GL JS's setStyle(...) followed by a 'style.load' event once
     // the new style is ready -- fired synchronously here since the test
@@ -442,6 +445,8 @@ function loadScriptSandbox(options?: {
     },
     webMcpTools,
     flyToCalls,
+    fireMapEvent: (event: string, e: unknown) =>
+      [...(mapHandlers[event] ?? [])].forEach((cb) => cb(e)),
     /** Clicks a point of interest on the Standard base map. */
     clickBaseMapPoi: (feature: unknown) =>
       interactions['select-base-map-poi'].handler({ feature }),
@@ -1155,6 +1160,175 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     expect(sandbox.setStyleCalls[1]).toBe('mapbox://styles/mapbox/standard');
     expect(sandbox.styleLayers.route).toBeDefined();
     expect(satellite.attributes['aria-pressed']).toBe('false');
+  });
+
+  const treesLayer = (id: string, sourceLayer: string) => ({
+    id,
+    type: 'circle',
+    tileset: 'penny.trees',
+    sourceLayer
+  });
+  const metadata = {
+    sourceId: 'tileset:penny.trees',
+    sourceDataType: 'metadata'
+  };
+
+  it('draws tileset layers from one vector source', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, {
+      layers: [
+        {
+          ...treesLayer('oaks', 'trees'),
+          filter: ['==', ['get', 'kind'], 'oak']
+        },
+        treesLayer('parks', 'parks')
+      ]
+    });
+
+    expect(sandbox.styleSources['tileset:penny.trees']).toEqual({
+      type: 'vector',
+      url: 'mapbox://penny.trees'
+    });
+    expect(Object.keys(sandbox.styleSources)).toEqual(['tileset:penny.trees']);
+    expect(sandbox.styleLayers.oaks).toMatchObject({
+      source: 'tileset:penny.trees',
+      'source-layer': 'trees',
+      filter: ['==', ['get', 'kind'], 'oak']
+    });
+    expect(sandbox.styleLayers.parks).toMatchObject({
+      'source-layer': 'parks'
+    });
+  });
+
+  it("fits to a tileset's bounds once its TileJSON is read", async () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
+
+    sandbox.fireMapEvent('sourcedata', {
+      sourceId: 'tileset:penny.trees',
+      sourceDataType: 'content'
+    });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it("doesn't refit to a tileset once a later render sets the camera", async () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sendPayload(sandbox, {
+      layers: [treesLayer('oaks', 'trees')],
+      camera: { center: [-122.4, 37.8], zoom: 10 }
+    });
+    sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
+
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+  });
+
+  it("shows an error for a source layer the tileset doesn't have", () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'tree')] });
+    sandbox.styleSources['tileset:penny.trees'].vectorLayerIds = [
+      'trees',
+      'parks'
+    ];
+
+    sandbox.fireMapEvent('sourcedata', metadata);
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      'penny.trees has no layer tree. Its layers: trees, parks.'
+    );
+  });
+
+  it("shows an error when a tileset can't be loaded", () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      error: { message: 'Not Found' }
+    });
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      "Couldn't load tileset penny.trees: Not Found"
+    );
+  });
+
+  it("ignores a single tile's error, and still fits once the TileJSON is read", async () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
+
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      tile: { tileID: {} },
+      error: { message: 'Not Found' }
+    });
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(sandbox.errorEl?.textContent ?? '').toBe('');
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('reports a tileset that fails to load after the Satellite button switches style', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.fireMapEvent('sourcedata', metadata);
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      error: { message: 'Unauthorized' }
+    });
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      "Couldn't load tileset penny.trees: Unauthorized"
+    );
+  });
+
+  it("clears a tileset's error when the map is drawn again", () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'tree')] });
+    sandbox.styleSources['tileset:penny.trees'].vectorLayerIds = ['trees'];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    expect(sandbox.errorEl?.textContent).toContain('has no layer tree');
+
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    expect(sandbox.errorEl?.textContent).toBe('');
+  });
+
+  it('says a private tileset needs a token of its own account', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      error: { message: 'Not Found', status: 404 }
+    });
+
+    expect(sandbox.errorEl?.textContent).toContain(
+      'a token of its own account'
+    );
+  });
+
+  it('puts tileset layers back after the Satellite button switches style', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    buttons(sandbox).satellite.__fireClick();
+
+    expect(sandbox.styleSources['tileset:penny.trees']).toMatchObject({
+      type: 'vector'
+    });
+    expect(sandbox.styleLayers.oaks).toMatchObject({ 'source-layer': 'trees' });
   });
 
   it('reapplies the base map config after the Satellite button switches style', () => {

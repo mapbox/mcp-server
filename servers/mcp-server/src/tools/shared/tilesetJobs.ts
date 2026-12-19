@@ -81,7 +81,7 @@ export function describeJob(job: Job): string {
   if (SUCCEEDED.has(job.stage)) {
     const target = job.version ? `version ${job.version} of ${name}` : name;
     const cost = job.cu === undefined ? '' : ` It used ${job.cu} CU.`;
-    return `Job ${job.job_id} published ${target}.${cost}`;
+    return `Job ${job.job_id} published ${target}.${cost} To see it, call render_map_tool with layers whose tileset is ${job.tileset} and sourceLayer is a layer name in its recipe.`;
   }
   if (job.stage === 'failed') {
     return `Publishing ${name} failed: ${job.errors.join('; ') || 'no reason given'}.`;
