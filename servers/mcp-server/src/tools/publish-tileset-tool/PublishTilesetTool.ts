@@ -224,17 +224,15 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       return parts.join(' ');
     };
     const name = `\`${call.tileset}\``;
-    switch (
-      await confirmInApp(
-        this.activeServer,
-        [cost(call.tileset), BILLING].join('\n\n'),
-        'Publish and accept applicable charges',
-        call.signal
-      )
-    ) {
+    const confirmation = await confirmInApp(
+      this.activeServer,
+      [cost(call.tileset), BILLING].join('\n\n'),
+      'Publish and accept applicable charges',
+      call
+    );
+    switch (confirmation) {
       case 'confirmed':
-        // Approval can take most of the call. Start a fresh budget and check the job once.
-        return this.publish({ ...call, started: Date.now() }, quote.id, 0);
+        return this.publish(call, quote.id, 0);
       case 'declined':
         return result(
           { ...output, status: 'declined', quote_id: undefined },
@@ -242,11 +240,15 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
         );
       case 'unavailable':
       case 'failed':
+      case 'timed_out': {
+        const notice =
+          confirmation === 'timed_out' ? 'In-app confirmation timed out. ' : '';
         return result(
           output,
-          `${cost(name)} Nothing was published. ${COST_NOTE}Ask the user to approve publishing. ` +
+          `${cost(name)} ${notice}Nothing was published. ${COST_NOTE}Ask the user to approve publishing. ` +
             `Call again with quote_id "${quote.id}" only once they agree.`
         );
+      }
     }
   }
 

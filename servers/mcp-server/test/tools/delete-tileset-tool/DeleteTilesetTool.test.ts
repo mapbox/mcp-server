@@ -192,7 +192,10 @@ describe('DeleteTilesetTool', () => {
       { tileset: 'trees' },
       { ...withToken, mcpReq }
     );
-    expect(elicitInput).toHaveBeenCalledWith(expect.anything(), { signal });
+    expect(elicitInput).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ signal })
+    );
     expect(calls()).toEqual([]);
     expect(textOf(result)).toContain('Nothing was deleted');
   });
