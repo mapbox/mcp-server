@@ -5,15 +5,15 @@ import { z } from 'zod';
 import { JobWaitSecondsSchema } from '../shared/tilesetJobs.js';
 import { TilesetSchema } from '../shared/tilesets.js';
 
+export const QuoteIdSchema = z
+  .string()
+  .regex(/^[0-9a-f]{64}(\.[A-Za-z0-9_-]+)?$/);
+
 export const PublishTilesetInputSchema = z.object({
   tileset: TilesetSchema,
-  quote_id: z
-    .string()
-    .regex(/^[0-9a-f]{64}(\.[A-Za-z0-9_-]+)?$/)
-    .optional()
-    .describe(
-      'The quote_id of a quote the user agreed to. Leave it out to get a quote, which publishes nothing.'
-    ),
+  quote_id: QuoteIdSchema.optional().describe(
+    'Omit to request a quote. In-app approval can start the publish in this call. Pass the quote_id only after the user approves in chat.'
+  ),
   wait_seconds: JobWaitSecondsSchema
 });
 

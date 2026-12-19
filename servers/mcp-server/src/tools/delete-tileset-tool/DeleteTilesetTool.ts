@@ -12,15 +12,16 @@ import {
   NO_ACCOUNT,
   errorResult,
   failure,
-  okResult
+  okResult,
+  trimPeriod
 } from '../shared/apiResults.js';
 import {
   WRITE_SCOPES,
   fullTilesetId,
   noTileset,
-  tilesetsErrorMessage,
   tilesetsUrl
 } from '../shared/tilesets.js';
+import { mutateTileset } from '../shared/tilesetMutation.js';
 import {
   DeleteTilesetInputSchema,
   type DeleteTilesetInput
@@ -38,13 +39,13 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
   description =
     "Deletes one of the user's tilesets, which stops its daily hosting charge. Maps and styles using it stop " +
     "showing it, and it can't be undone. Its datasources are kept. Delete only when the user asked to. " +
-    'If the app cannot ask for confirmation, name the tileset to the user and call again with the returned ' +
-    'confirmation_id only after they agree.';
+    'Clients with form support require in-app approval. Otherwise, name the tileset in chat and call again ' +
+    'with the returned confirmation_id only after the user agrees.';
   annotations = {
     title: 'Delete Tileset',
     readOnlyHint: false,
     destructiveHint: true,
-    idempotentHint: true,
+    idempotentHint: false,
     openWorldHint: true
   };
 
@@ -73,20 +74,20 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
     );
     if (confirmation === 'failed') {
       return errorResult(
-        `Couldn't ask the user to confirm deleting \`${id}\` in the app; nothing was deleted.`
+        `Couldn't confirm deletion of \`${id}\` in the app. Nothing was deleted.`
       );
     }
     if (confirmation === 'declined') {
       return okResult(
-        `The user declined deleting \`${id}\`; nothing was deleted.`,
+        `The user declined deleting \`${id}\`, so nothing was deleted.`,
         {
           tileset: id,
           deleted: false
         }
       );
     }
-    signal?.throwIfAborted();
     if (confirmation === 'unavailable') {
+      signal?.throwIfAborted();
       const confirmationId =
         input.confirmation_id ?? randomBytes(12).toString('base64url');
       const uri = `delete-tileset:${confirmationId}`;
@@ -111,25 +112,40 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
           `Invalid or expired confirmation for \`${id}\`. Nothing was deleted. Call again without confirmation_id to request a new confirmation.`
         );
       }
-      // Consume before the request so concurrent calls cannot reuse the same confirmation.
+      // Consume before the request so concurrent calls cannot reuse the confirmation.
       temporaryResourceManager.delete(uri);
     }
-    const response = await this.httpRequest(
-      tilesetsUrl(accessToken, id).toString(),
-      { method: 'DELETE' }
+
+    const outcome = await mutateTileset(
+      this.httpRequest,
+      tilesetsUrl(accessToken, id),
+      { method: 'DELETE' },
+      signal
     );
-    if (response.status === 404) return noTileset(id);
-    if (!response.ok) {
-      return failure(
-        `Deleting tileset \`${id}\``,
-        response,
-        await tilesetsErrorMessage(response),
-        WRITE_SCOPES
-      );
+    switch (outcome.status) {
+      case 'written':
+        return okResult(
+          outcome.alreadyGone
+            ? `Tileset \`${id}\` is gone.`
+            : `Deleted tileset \`${id}\`.`,
+          { tileset: id, deleted: true }
+        );
+      case 'rejected':
+        if (outcome.response.status === 404) return noTileset(id);
+        return failure(
+          `Deleting tileset \`${id}\``,
+          outcome.response,
+          outcome.message,
+          WRITE_SCOPES
+        );
+      case 'not_sent':
+        return errorResult(
+          `Nothing was deleted (${trimPeriod(outcome.reason)}).`
+        );
+      case 'unknown':
+        return errorResult(
+          `It's unknown whether \`${id}\` was deleted (${trimPeriod(outcome.reason)}). Check with get_tileset_tool before retrying.`
+        );
     }
-    return okResult(`Deleted tileset \`${id}\`.`, {
-      tileset: id,
-      deleted: true
-    });
   }
 }

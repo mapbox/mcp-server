@@ -8,15 +8,15 @@ import type {
 } from '@modelcontextprotocol/server';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 
-export type Confirmation = 'confirmed' | 'declined' | 'unavailable' | 'failed';
+type Confirmation = 'confirmed' | 'declined' | 'unavailable' | 'failed';
 
 export function requestSignal({ extra }: ToolExecutionContext) {
   return (extra as ServerContext | undefined)?.mcpReq?.signal;
 }
 
 /**
- * Asks the user to confirm in the app, where the client supports elicitation. `unavailable` means the client
- * can't ask, `failed` that the prompt broke; neither is the user's answer.
+ * `unavailable` means the client lacks form support. `failed` means the
+ * form request failed. Only publish allows chat approval after a failure.
  */
 export async function confirmInApp(
   server: McpServer | null,

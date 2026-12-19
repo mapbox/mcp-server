@@ -22,9 +22,8 @@ import {
 } from '../shared/tilesets.js';
 import {
   describeJob,
-  latestJobPath,
-  toJob,
-  type ApiJob
+  jobHistoryHint,
+  readRecentJobs
 } from '../shared/tilesetJobs.js';
 import type { Recipe } from '../shared/tilesetRecipes.js';
 import {
@@ -43,7 +42,7 @@ export class GetTilesetTool extends MapboxApiBasedTool<
   name = 'get_tileset_tool';
   description =
     "Describes one of the user's tilesets: its recipe (which datasources it tiles, as which layers, at which " +
-    'zooms), the version maps show, whether it has unpublished changes, and its latest publish job.';
+    'zooms), the version maps show, whether it has unpublished changes, its latest job and any running publish.';
   annotations = {
     title: 'Get Tileset',
     readOnlyHint: true,
@@ -66,16 +65,14 @@ export class GetTilesetTool extends MapboxApiBasedTool<
   ): Promise<CallToolResult> {
     const id = fullTilesetId(accessToken, input.tileset);
     if (!id) return errorResult(NO_ACCOUNT);
-    const read = (path: string) =>
-      this.httpRequest(tilesetsUrl(accessToken, path).toString());
-    const [tileset, recipe, jobs] = await Promise.all([
-      read(id),
-      read(`${id}/recipe`),
-      read(latestJobPath(id))
+    const [tileset, recipe, { accessDenied, ...jobs }] = await Promise.all([
+      this.httpRequest(tilesetsUrl(accessToken, id).toString()),
+      this.httpRequest(tilesetsUrl(accessToken, `${id}/recipe`).toString()),
+      readRecentJobs(this.httpRequest, accessToken, id)
     ]);
 
     if (tileset.status === 404) return noTileset(id);
-    for (const response of [tileset, recipe, jobs]) {
+    for (const response of [tileset, recipe]) {
       if (!response.ok && response.status !== 404) {
         return failure(
           `Reading tileset \`${id}\``,
@@ -85,14 +82,24 @@ export class GetTilesetTool extends MapboxApiBasedTool<
         );
       }
     }
-    const [latestJob] = jobs.ok ? ((await jobs.json()) as ApiJob[]) : [];
     const output: GetTilesetOutput = {
       ...toTilesetSummary((await tileset.json()) as ApiTileset),
       recipe: recipe.ok
         ? ((await recipe.json()) as { recipe: Recipe }).recipe
         : undefined,
-      latest_job: latestJob && toJob(id, latestJob)
+      ...jobs
     };
+    const olderJobId =
+      output.running_job_id !== output.latest_job?.job_id
+        ? output.running_job_id
+        : undefined;
+    let jobWarning: string | undefined;
+    if (output.running_job_unknown) {
+      const reason = output.latest_job
+        ? 'An older publish may still be running.'
+        : "Couldn't check publish jobs. A publish may still be running.";
+      jobWarning = `${reason} ${jobHistoryHint(id, Boolean(output.workbench_url), accessDenied)}`;
+    }
     const text = [
       describeTileset(output),
       output.recipe
@@ -101,9 +108,10 @@ export class GetTilesetTool extends MapboxApiBasedTool<
       output.latest_job
         ? `Latest publish: ${describeJob(output.latest_job)}`
         : undefined,
-      output.workbench_url
-        ? `Preview, edit and publish in Data Workbench: ${output.workbench_url}`
-        : undefined
+      olderJobId
+        ? `Job ${olderJobId} is still running. Check it with get_tileset_job_tool before publishing again.`
+        : undefined,
+      jobWarning
     ]
       .filter(Boolean)
       .join('\n');

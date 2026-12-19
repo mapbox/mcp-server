@@ -30,15 +30,19 @@ export function fullTilesetId(
   return account ? `${account}.${tileset}` : undefined;
 }
 
-/** Where the user edits features and the recipe, previews changes and publishes; production only. */
-export function workbenchUrl(tileset: string): string | undefined {
-  return new URL(MapboxApiBasedTool.mapboxApiEndpoint).host === 'api.mapbox.com'
+/** Data Workbench can preview and edit vector tilesets in production. */
+export function workbenchUrl(
+  tileset: string,
+  type: unknown
+): string | undefined {
+  const production =
+    new URL(MapboxApiBasedTool.mapboxApiEndpoint).host === 'api.mapbox.com';
+  return type === 'vector' && production
     ? `https://console.mapbox.com/data-workbench/${tileset}/edit`
     : undefined;
 }
 
-export const workbenchHint = (tileset: string): string => {
-  const url = workbenchUrl(tileset);
+export const workbenchHint = (url?: string): string => {
   return url
     ? ` To see how it looks, edit its features or recipe, and publish, open it in Data Workbench: ${url}`
     : '';
@@ -113,7 +117,7 @@ export const TilesetSummarySchema = z.object({
     )
 });
 
-export type TilesetSummary = z.infer<typeof TilesetSummarySchema>;
+type TilesetSummary = z.infer<typeof TilesetSummarySchema>;
 
 export function toTilesetSummary(tileset: ApiTileset): TilesetSummary {
   const preview = tileset.tags?.preview?.version;
@@ -124,8 +128,7 @@ export function toTilesetSummary(tileset: ApiTileset): TilesetSummary {
     type: tileset.type,
     visibility: tileset.visibility,
     modified: tileset.modified,
-    workbench_url:
-      tileset.type === 'vector' ? workbenchUrl(tileset.tilesetId) : undefined,
+    workbench_url: workbenchUrl(tileset.tilesetId, tileset.type),
     published_version: published,
     unpublished_changes: preview !== undefined && preview !== published
   };

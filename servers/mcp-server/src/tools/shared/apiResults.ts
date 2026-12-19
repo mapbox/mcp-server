@@ -59,13 +59,16 @@ export function failure(
   return errorResult(`${action} failed: ${trimPeriod(message)}.${hint}`);
 }
 
+// Only the list tools need a cursor. Jobs just need to know if another page exists.
+export const NEXT_LINK =
+  /<([^>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)\s*(?:[,;]|$)/i;
+
 /**
  * The `start` cursor of a `Link: <...>; rel="next"` header. The link also
  * carries the access token, so only the cursor is passed on.
  */
 export function nextStart(link: string | null): string | undefined {
-  const next = link?.match(/<([^>]+)>\s*;\s*rel="next"/);
-  return next
-    ? (new URL(next[1]).searchParams.get('start') ?? undefined)
-    : undefined;
+  const next = link?.match(NEXT_LINK);
+  if (!next) return undefined;
+  return URL.parse(next[1])?.searchParams.get('start') ?? undefined;
 }

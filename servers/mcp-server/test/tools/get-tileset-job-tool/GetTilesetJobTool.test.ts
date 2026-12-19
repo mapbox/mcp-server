@@ -44,6 +44,25 @@ describe('GetTilesetJobTool', () => {
     );
   });
 
+  it('keeps the job details and reports a failed publish as an error', async () => {
+    const { httpRequest } = routes({
+      [JOB]: {
+        status: 200,
+        body: apiJob('failed', { errors: ['Invalid layer'] })
+      }
+    });
+    const result = await new GetTilesetJobTool({ httpRequest }).run(
+      { tileset: 'trees', job_id: 'job1' },
+      withToken
+    );
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      job_id: 'job1',
+      stage: 'failed'
+    });
+    expect(textOf(result)).toContain('Invalid layer');
+  });
+
   it('says what went wrong reading the job', async () => {
     const { httpRequest } = routes({});
     const result = await new GetTilesetJobTool({ httpRequest }).run(
