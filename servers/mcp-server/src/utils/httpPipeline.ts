@@ -1,6 +1,7 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { getVersionInfo } from './versionUtils.js';
 import { type HttpRequest, type TracedRequestInit } from './types.js';
 import { trace } from '@opentelemetry/api';
@@ -132,26 +133,19 @@ export class RetryPolicy implements HttpPolicy {
 
   async handle(
     input: string | URL | Request,
-    init: RequestInit,
+    { waitForRetry, ...init }: TracedRequestInit,
     next: HttpRequest
   ): Promise<Response> {
     const method = (
       init.method ?? (input instanceof Request ? input.method : 'GET')
     ).toUpperCase();
-    let attempt = 0;
-    let lastError: Response | undefined;
-
-    while (attempt <= this.maxRetries) {
-      const response = await next(input, init);
-
+    let response = await next(input, init);
+    for (let attempt = 0; attempt < this.maxRetries; attempt++) {
       if (response.ok || (response.status < 500 && response.status !== 429)) {
         return response;
       }
-      // A POST that failed may still have taken effect, and a 429 would refuse its resent body too.
-      if (
-        !IDEMPOTENT_METHODS.has(method) &&
-        !(init as TracedRequestInit).retrySafe
-      ) {
+      // A failed POST may have taken effect. Only retry it when the caller opts in.
+      if (!IDEMPOTENT_METHODS.has(method) && !init.retrySafe) {
         return response;
       }
       // Mapbox APIs count requests in fixed windows; a retry before the window ends is refused too.
@@ -171,13 +165,14 @@ export class RetryPolicy implements HttpPolicy {
       const jitter = Math.random() * expBackoff * 0.5;
       const delay = expBackoff + jitter;
 
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      attempt++;
-      lastError = response;
+      if (waitForRetry) {
+        if (!(await waitForRetry(response, delay))) return response;
+      } else {
+        await sleep(delay);
+      }
+      response = await next(input, init);
     }
-
-    // If all retries failed, return last response
-    return lastError!;
+    return response;
   }
 }
 

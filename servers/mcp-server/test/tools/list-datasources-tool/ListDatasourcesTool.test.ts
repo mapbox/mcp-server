@@ -10,10 +10,8 @@ import {
   setupHttpRequest,
   assertHeadersSent
 } from '../../utils/httpPipelineUtils.js';
-import {
-  ListDatasourcesTool,
-  nextStart
-} from '../../../src/tools/list-datasources-tool/ListDatasourcesTool.js';
+import { ListDatasourcesTool } from '../../../src/tools/list-datasources-tool/ListDatasourcesTool.js';
+import { nextStart } from '../../../src/tools/shared/apiResults.js';
 import type { ListDatasourcesOutput } from '../../../src/tools/list-datasources-tool/ListDatasourcesTool.output.schema.js';
 import { structuredOf, textOf } from '../../utils/resultTestUtils.js';
 

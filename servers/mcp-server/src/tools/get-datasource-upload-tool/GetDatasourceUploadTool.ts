@@ -4,20 +4,16 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
-import {
-  NO_ACCOUNT,
-  datasourcesUrl,
-  errorResult
-} from '../shared/datasources.js';
+import { NO_ACCOUNT, errorResult } from '../shared/apiResults.js';
+import { datasourcesUrl } from '../shared/datasources.js';
 import {
   addParentVersion,
-  defaultSleep,
   describeUploadStatus,
   toUploadStatus,
   uploadResult,
-  waitForUpload,
-  type Sleep
+  waitForUpload
 } from '../shared/datasourceUploads.js';
+import { defaultSleep, type Sleep } from '../shared/callBudget.js';
 import {
   GetDatasourceUploadInputSchema,
   type GetDatasourceUploadInput

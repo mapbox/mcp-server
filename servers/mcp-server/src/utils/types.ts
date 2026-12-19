@@ -9,6 +9,8 @@ import type { Span } from '@opentelemetry/api';
 export interface TracedRequestInit extends RequestInit {
   /** A POST whose retry can't repeat its effect, such as one carrying a client-chosen id. */
   retrySafe?: boolean;
+  /** Wait for a scheduled retry. Return false to keep the current response. */
+  waitForRetry?: (response: Response, delayMs: number) => Promise<boolean>;
   tracingContext?: {
     parentSpan?: Span;
     sessionId?: string;

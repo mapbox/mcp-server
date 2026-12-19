@@ -4,7 +4,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
-import { errorResult, retryHint } from '../shared/datasources.js';
+import { errorResult, retryHint } from '../shared/apiResults.js';
 import { summarize, summaryText } from './summarize.js';
 import {
   QueryDatasourceInputSchema,
