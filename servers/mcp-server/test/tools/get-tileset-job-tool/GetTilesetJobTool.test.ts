@@ -40,7 +40,7 @@ describe('GetTilesetJobTool', () => {
       sleep: async () => {}
     }).run({ tileset: 'trees', job_id: 'job1', wait_seconds: 30 }, withToken);
     expect(textOf(result)).toBe(
-      'Job job1 published version v2 of `penny.trees`. To see it, call render_map_tool with layers whose tileset is penny.trees and sourceLayer is a layer name in its recipe.'
+      'Job job1 published version v2 of `penny.trees`. Call render_map_tool with tileset penny.trees and a sourceLayer from the latest published version.'
     );
   });
 

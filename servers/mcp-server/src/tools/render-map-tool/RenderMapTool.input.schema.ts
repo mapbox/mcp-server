@@ -36,7 +36,7 @@ const layerSchema = z
       .regex(/^[a-zA-Z0-9_-]{1,64}$/)
       .optional()
       .describe(
-        'The tileset layer to draw: a layer name in its recipe, which get_tileset_tool shows.'
+        'Layer name in the published tileset. If get_tileset_tool is available, use its recipe to look up names only when unpublished_changes is false.'
       ),
     filter: z
       .array(z.unknown())
@@ -63,9 +63,10 @@ const layerSchema = z
         'Placement relative to the base map\'s own layers. "bottom": below all basemap layers. "middle": above land/water but below roads, buildings, and labels — the usual choice for data-viz layers (isochrones, choropleths). "top": above all basemap layers except labels — the usual choice for routes and highlighted features. Omit to render above everything, including labels (prior default behavior).'
       )
   })
-  .refine((layer) => (layer.data == null) !== (layer.tileset === undefined), {
-    message: 'Give exactly one of data and tileset.'
-  })
+  .refine(
+    (layer) => (layer.tileset ? layer.data === undefined : layer.data != null),
+    { message: 'Give GeoJSON data or a tileset. Omit data for tileset layers.' }
+  )
   .refine((layer) => !layer.tileset || !!layer.sourceLayer, {
     message: 'A tileset layer needs sourceLayer.'
   });
