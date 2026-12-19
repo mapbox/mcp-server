@@ -47,7 +47,7 @@ export const RecipeLayersSchema = z
     'Each layer needs its own name: set layer when two share a datasource.'
   );
 
-export const RecipeSchema = z
+const RecipeSchema = z
   .record(z.string(), z.unknown())
   .describe(
     'A complete MTS recipe, for what layers alone cannot express. Every layer source must be ' +
@@ -58,8 +58,11 @@ export const RecipeSchema = z
       "If unsure of an option, don't guess: the user can edit the recipe in Data Workbench, linked from the results."
   );
 
-export type RecipeLayers = z.infer<typeof RecipeLayersSchema>;
+type RecipeLayers = z.infer<typeof RecipeLayersSchema>;
 export type Recipe = Record<string, unknown>;
+
+/** MTS treats a recipe without a type as vector. */
+export const recipeType = (recipe: Recipe): unknown => recipe.type ?? 'vector';
 
 export const RecipeInputSchema = z.object({
   layers: RecipeLayersSchema.optional().describe(

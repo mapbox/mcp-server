@@ -66,6 +66,22 @@ describe('CreateTilesetTool', () => {
     }
   });
 
+  it('omits the Workbench preview for a raster recipe', async () => {
+    const { httpRequest } = routes({
+      [CREATE]: { status: 201, body: { ...apiTileset(), type: 'raster' } }
+    });
+    const result = await new CreateTilesetTool({ httpRequest }).run(
+      { tileset: 'trees', recipe: { version: 1, type: 'raster', layers: {} } },
+      withToken
+    );
+    expect(result.isError).toBe(false);
+    expect(result.structuredContent).not.toHaveProperty(
+      'workbench_url',
+      expect.any(String)
+    );
+    expect(textOf(result)).not.toContain('Data Workbench');
+  });
+
   it('sends a full recipe as given', async () => {
     const recipe = {
       version: 1,
@@ -100,7 +116,37 @@ describe('CreateTilesetTool', () => {
     expect(mockHttpRequest).not.toHaveBeenCalled();
   });
 
-  it('points to the recipe tool when the ID is taken', async () => {
+  it('asks to check the ID before creating again after a server error', async () => {
+    const { httpRequest, calls } = routes({
+      [CREATE]: { status: 502, body: { message: 'Bad Gateway' } }
+    });
+    const result = await new CreateTilesetTool({ httpRequest }).run(
+      { tileset: 'trees', layers: [{ datasource: 'trees' }] },
+      withToken
+    );
+    expect(calls()).toEqual([CREATE]);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain(
+      'unknown whether `penny.trees` was created'
+    );
+    expect(textOf(result)).toContain('502: Bad Gateway');
+    expect(textOf(result)).toContain('get_tileset_tool before creating');
+  });
+
+  it('also asks to check the ID when the connection drops', async () => {
+    const { httpRequest, mockHttpRequest } = routes({});
+    mockHttpRequest.mockRejectedValueOnce(new Error('socket hang up'));
+    const result = await new CreateTilesetTool({ httpRequest }).run(
+      { tileset: 'trees', layers: [{ datasource: 'trees' }] },
+      withToken
+    );
+    expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('socket hang up');
+    expect(textOf(result)).toContain('get_tileset_tool before creating');
+  });
+
+  it('asks to check the existing tileset before choosing another ID', async () => {
     const { httpRequest } = routes({
       [CREATE]: { status: 409, body: { message: 'exists' } }
     });
@@ -109,6 +155,8 @@ describe('CreateTilesetTool', () => {
       withToken
     );
     expect(textOf(result)).toContain('already exists');
+    expect(textOf(result)).toContain('get_tileset_tool');
+    expect(textOf(result)).not.toContain('Pick another ID');
     expect(textOf(result)).toContain('update_tileset_recipe_tool');
   });
 
@@ -130,6 +178,21 @@ describe('CreateTilesetTool', () => {
       'Creating tileset `penny.trees` failed: 422: layers.trees.source: datasource mapbox://datasource/penny/trees does not exist.'
     );
   });
+
+  it.each(['Café', 'Parks (2026)', 'a'.repeat(65)])(
+    'explains the display name limits for %s before creating a tileset',
+    async (name) => {
+      const { httpRequest, calls } = routes({});
+      const result = await new CreateTilesetTool({ httpRequest }).run(
+        { tileset: 'trees', name, layers: [{ datasource: 'trees' }] },
+        withToken
+      );
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('64 characters');
+      expect(textOf(result)).toContain('A-Z, a-z, 0-9');
+      expect(calls()).toEqual([]);
+    }
+  );
 
   it('rejects uppercase IDs the API would refuse', async () => {
     const { httpRequest } = routes({});

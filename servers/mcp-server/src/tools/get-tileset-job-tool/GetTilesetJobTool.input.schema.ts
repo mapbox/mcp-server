@@ -10,7 +10,9 @@ export const GetTilesetJobInputSchema = z.object({
   job_id: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,64}$/)
-    .describe('The job_id a publish returned.'),
+    .describe(
+      'The publish job ID, including a running_job_id from a quote or get_tileset_tool.'
+    ),
   wait_seconds: JobWaitSecondsSchema.default(0)
 });
 

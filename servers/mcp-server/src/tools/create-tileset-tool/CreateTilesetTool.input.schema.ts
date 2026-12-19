@@ -4,6 +4,9 @@
 import { z } from 'zod';
 import { RecipeInputSchema } from '../shared/tilesetRecipes.js';
 
+const DISPLAY_NAME_RULE =
+  'Use up to 64 characters for the display name. Allowed characters are A-Z, a-z, 0-9, spaces, hyphens, underscores and periods.';
+
 export const CreateTilesetInputSchema = RecipeInputSchema.extend({
   tileset: z
     .string()
@@ -14,9 +17,9 @@ export const CreateTilesetInputSchema = RecipeInputSchema.extend({
     .describe("The new tileset's ID within the user's account."),
   name: z
     .string()
-    .regex(/^[\w\-. ]{0,64}$/)
+    .regex(/^[\w\-. ]{0,64}$/, DISPLAY_NAME_RULE)
     .optional()
-    .describe('A display name; defaults to the ID.'),
+    .describe(`${DISPLAY_NAME_RULE} Defaults to the ID.`),
   description: z.string().max(500).optional(),
   visibility: z
     .enum(['private', 'public'])

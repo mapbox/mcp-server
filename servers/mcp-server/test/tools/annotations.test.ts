@@ -6,6 +6,14 @@ import { getAllTools } from '../../src/tools/toolRegistry.js';
 import { McpServer } from '@modelcontextprotocol/server';
 
 describe('Tool Annotations', () => {
+  it.each(['delete_tileset_tool', 'update_tileset_recipe_tool'])(
+    'does not advertise %s as safe to repeat',
+    (name) => {
+      const tool = getAllTools().find((tool) => tool.name === name);
+      expect(tool?.annotations.idempotentHint).toBe(false);
+    }
+  );
+
   it('should have annotations for all tools', () => {
     const tools = getAllTools();
 

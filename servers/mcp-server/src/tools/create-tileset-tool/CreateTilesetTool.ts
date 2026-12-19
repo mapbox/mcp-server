@@ -8,7 +8,9 @@ import {
   NO_ACCOUNT,
   errorResult,
   failure,
-  okResult
+  okResult,
+  reasonOf,
+  trimPeriod
 } from '../shared/apiResults.js';
 import {
   WRITE_SCOPES,
@@ -18,7 +20,7 @@ import {
   workbenchHint,
   workbenchUrl
 } from '../shared/tilesets.js';
-import { resolveRecipe } from '../shared/tilesetRecipes.js';
+import { recipeType, resolveRecipe } from '../shared/tilesetRecipes.js';
 import {
   CreateTilesetInputSchema,
   type CreateTilesetInput
@@ -62,22 +64,30 @@ export class CreateTilesetTool extends MapboxApiBasedTool<
     const resolved = resolveRecipe(id, input);
     if ('error' in resolved) return errorResult(resolved.error);
 
-    const response = await this.httpRequest(
-      tilesetsUrl(accessToken, id).toString(),
-      {
+    const url = tilesetsUrl(accessToken, id).toString();
+    const body = JSON.stringify({
+      name: input.name,
+      description: input.description,
+      visibility: input.visibility,
+      recipe: resolved.recipe
+    });
+    let response: Response;
+    try {
+      response = await this.httpRequest(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: input.name,
-          description: input.description,
-          visibility: input.visibility,
-          recipe: resolved.recipe
-        })
-      }
-    );
+        body
+      });
+    } catch (error) {
+      return unknownOutcome(id, reasonOf(error));
+    }
+    if (response.status >= 500) {
+      return unknownOutcome(id, await tilesetsErrorMessage(response));
+    }
     if (response.status === 409) {
       return errorResult(
-        `Tileset \`${id}\` already exists. Pick another ID, or change its recipe with update_tileset_recipe_tool.`
+        `Tileset \`${id}\` already exists. Check it with get_tileset_tool before choosing another ID. ` +
+          'Use update_tileset_recipe_tool only if the user wants to change the existing tileset.'
       );
     }
     if (!response.ok) {
@@ -91,12 +101,18 @@ export class CreateTilesetTool extends MapboxApiBasedTool<
 
     const output: CreateTilesetOutput = {
       id,
-      workbench_url: workbenchUrl(id),
+      workbench_url: workbenchUrl(id, recipeType(resolved.recipe)),
       recipe: resolved.recipe
     };
     return okResult(
-      `Created tileset \`${id}\`. Nothing is tiled yet: publish it with publish_tileset_tool, which quotes the cost first.${workbenchHint(id)}`,
+      `Created tileset \`${id}\`. Nothing is tiled yet: publish it with publish_tileset_tool, which quotes the cost first.${workbenchHint(output.workbench_url)}`,
       output
     );
   }
+}
+
+function unknownOutcome(id: string, reason: string): CallToolResult {
+  return errorResult(
+    `It's unknown whether \`${id}\` was created (${trimPeriod(reason)}). Check that ID with get_tileset_tool before creating it again or choosing another ID.`
+  );
 }

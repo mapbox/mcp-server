@@ -1,31 +1,86 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { DeleteTilesetTool } from '../../../src/tools/delete-tileset-tool/DeleteTilesetTool.js';
-import { textOf } from '../../utils/resultTestUtils.js';
-import { TILESET, routes, withToken } from '../tilesets/tilesetRoutes.js';
+import { HttpPipeline, RetryPolicy } from '../../../src/utils/httpPipeline.js';
+import { structuredOf, textOf } from '../../utils/resultTestUtils.js';
+import {
+  TILESET,
+  routes,
+  token,
+  withToken
+} from '../tilesets/tilesetRoutes.js';
 
 describe('DeleteTilesetTool', () => {
-  it('deletes the tileset', async () => {
-    const { httpRequest, calls } = routes({
-      [`DELETE ${TILESET}`]: { status: 204 }
-    });
-    const result = await new DeleteTilesetTool({ httpRequest }).run(
-      { tileset: 'trees' },
-      withToken
-    );
-    expect(calls()).toEqual([`DELETE ${TILESET}`]);
-    expect(result.structuredContent).toEqual({
+  async function requestConfirmation(tool: DeleteTilesetTool) {
+    const result = await tool.run({ tileset: 'trees' }, withToken);
+    const output = structuredOf<{ confirmation_id: string }>(result);
+    expect(output).toEqual({
       tileset: 'penny.trees',
-      deleted: true
+      deleted: false,
+      confirmation_id: expect.any(String)
     });
+    expect(textOf(result)).toContain('penny.trees');
+    return { tileset: 'penny.trees', confirmation_id: output.confirmation_id };
+  }
+
+  it.each([{}, { elicitation: { url: {} } }])(
+    'requires a second call without form support (%j)',
+    async (capabilities) => {
+      const { httpRequest, calls } = routes({
+        [`DELETE ${TILESET}`]: { status: 204 }
+      });
+      const tool = new DeleteTilesetTool({ httpRequest });
+      const elicitInput = vi.fn();
+      tool.installTo(inApp(elicitInput, capabilities));
+      const input = await requestConfirmation(tool);
+      expect(calls()).toEqual([]);
+      const result = await tool.run(input, withToken);
+      expect(calls()).toEqual([`DELETE ${TILESET}`]);
+      expect(result.structuredContent).toEqual({
+        tileset: 'penny.trees',
+        deleted: true
+      });
+      expect((await tool.run(input, withToken)).isError).toBe(true);
+      expect(calls()).toHaveLength(1);
+      expect(elicitInput).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rejects a confirmation for a different tileset or token, or one that expired', async () => {
+    const { httpRequest, calls } = routes({});
+    const tool = new DeleteTilesetTool({ httpRequest });
+    const input = await requestConfirmation(tool);
+    const otherToken = {
+      http: { authInfo: { token: `${token}2` } }
+    } as typeof withToken;
+    expect(
+      (await tool.run({ ...input, tileset: 'roads' }, withToken)).isError
+    ).toBe(true);
+    expect((await tool.run(input, otherToken)).isError).toBe(true);
+    vi.useFakeTimers();
+    try {
+      vi.advanceTimersByTime(6 * 60_000);
+      expect((await tool.run(input, withToken)).isError).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(calls()).toEqual([]);
   });
 
-  function inApp(elicitInput: () => Promise<unknown>) {
+  const approve = async () => ({
+    action: 'accept',
+    content: { confirm: true }
+  });
+
+  function inApp(
+    elicitInput: () => Promise<unknown>,
+    capabilities: object = { elicitation: { form: {} } }
+  ) {
     return {
       server: {
-        getClientCapabilities: () => ({ elicitation: {} }),
+        getClientCapabilities: () => capabilities,
         elicitInput,
         sendLoggingMessage: () => {}
       },
@@ -34,66 +89,214 @@ describe('DeleteTilesetTool', () => {
   }
 
   it.each([
-    [
-      'declines',
-      async () => ({ action: 'accept', content: { confirm: false } }),
-      false
-    ],
-    [
-      "can't be asked",
-      async () => {
-        throw new Error('elicitation failed');
-      },
+    new Error('elicitation failed'),
+    new DOMException('Form timed out', 'TimeoutError')
+  ])('stops without issuing a chat confirmation after %s', async (error) => {
+    const { httpRequest, calls } = routes({});
+    const tool = new DeleteTilesetTool({ httpRequest });
+    const elicitInput = vi.fn().mockRejectedValue(error);
+    tool.installTo(inApp(elicitInput));
+
+    const result = await tool.run({ tileset: 'trees' }, withToken);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('Nothing was deleted.');
+    expect(textOf(result)).not.toContain('confirmation_id');
+    expect(result.structuredContent).toBeUndefined();
+    expect(calls()).toEqual([]);
+    expect(elicitInput).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires the form even with a valid ID from a client without forms', async () => {
+    const { httpRequest, calls } = routes({
+      [`DELETE ${TILESET}`]: { status: 204 }
+    });
+    const input = await requestConfirmation(
+      new DeleteTilesetTool({ httpRequest })
+    );
+    const tool = new DeleteTilesetTool({ httpRequest });
+    const elicitInput = vi.fn().mockRejectedValue(new Error('Form failed'));
+    tool.installTo(inApp(elicitInput));
+
+    const result = await tool.run(input, withToken);
+    expect(elicitInput).toHaveBeenCalledTimes(1);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('Nothing was deleted.');
+    expect(calls()).toEqual([]);
+  });
+
+  it('issues no chat confirmation when the first call is cancelled', async () => {
+    const { httpRequest, calls } = routes({});
+    const tool = new DeleteTilesetTool({ httpRequest });
+    const controller = new AbortController();
+    const mcpReq = { ...withToken.mcpReq, signal: controller.signal };
+    const pending = tool.run({ tileset: 'trees' }, { ...withToken, mcpReq });
+    controller.abort();
+
+    const result = await pending;
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toBeUndefined();
+    expect(textOf(result)).not.toContain('confirmation_id');
+    expect(calls()).toEqual([]);
+  });
+
+  it('preserves the chat confirmation if the second call is already cancelled', async () => {
+    const { httpRequest, calls } = routes({
+      [`DELETE ${TILESET}`]: { status: 204 }
+    });
+    const tool = new DeleteTilesetTool({ httpRequest });
+    const input = await requestConfirmation(tool);
+    const mcpReq = { ...withToken.mcpReq, signal: AbortSignal.abort() };
+    expect((await tool.run(input, { ...withToken, mcpReq })).isError).toBe(
       true
-    ]
+    );
+    expect(calls()).toEqual([]);
+    expect((await tool.run(input, withToken)).isError).toBe(false);
+    expect(calls()).toEqual([`DELETE ${TILESET}`]);
+  });
+
+  it.each([
+    { action: 'accept', content: { confirm: false } },
+    { action: 'decline' },
+    { action: 'cancel' }
   ])(
-    'deletes nothing when the user %s in the app',
-    async (_, elicitInput, isError) => {
-      const { httpRequest, calls } = routes({
-        [`DELETE ${TILESET}`]: { status: 204 }
-      });
+    'does not offer a fallback after a negative answer (%j)',
+    async (reply) => {
+      const { httpRequest, calls } = routes({});
       const tool = new DeleteTilesetTool({ httpRequest });
-      tool.installTo(inApp(elicitInput));
+      tool.installTo(inApp(async () => reply));
 
       const result = await tool.run({ tileset: 'trees' }, withToken);
-
       expect(calls()).toEqual([]);
-      expect(result.isError).toBe(isError);
+      expect(result.isError).toBe(false);
+      expect(result.structuredContent).toEqual({
+        tileset: 'penny.trees',
+        deleted: false
+      });
       expect(textOf(result)).toContain('nothing was deleted');
     }
   );
+
+  it('ignores a late approval after the tool call is cancelled', async () => {
+    const { httpRequest, calls } = routes({});
+    const controller = new AbortController();
+    const { signal } = controller;
+    const elicitInput = vi.fn(async () => {
+      controller.abort();
+      return { action: 'accept', content: { confirm: true } };
+    });
+    const tool = new DeleteTilesetTool({ httpRequest });
+    tool.installTo(inApp(elicitInput));
+
+    const mcpReq = { ...withToken.mcpReq, signal };
+    const result = await tool.run(
+      { tileset: 'trees' },
+      { ...withToken, mcpReq }
+    );
+    expect(elicitInput).toHaveBeenCalledWith(expect.anything(), { signal });
+    expect(calls()).toEqual([]);
+    expect(textOf(result)).toContain('Nothing was deleted');
+  });
 
   it('deletes once the user confirms in the app', async () => {
     const { httpRequest, calls } = routes({
       [`DELETE ${TILESET}`]: { status: 204 }
     });
     const tool = new DeleteTilesetTool({ httpRequest });
-    tool.installTo(
-      inApp(async () => ({ action: 'accept', content: { confirm: true } }))
-    );
+    tool.installTo(inApp(approve));
 
     await tool.run({ tileset: 'trees' }, withToken);
 
     expect(calls()).toEqual([`DELETE ${TILESET}`]);
   });
 
+  it.each([
+    new TypeError('fetch failed'),
+    new DOMException('Timed out', 'TimeoutError')
+  ])('asks the caller to verify a confirmed DELETE after %s', async (error) => {
+    const { httpRequest, mockHttpRequest, calls } = routes({});
+    mockHttpRequest.mockRejectedValueOnce(error);
+    const tool = new DeleteTilesetTool({ httpRequest });
+    const input = await requestConfirmation(tool);
+    const result = await tool.run(input, withToken);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain(
+      'unknown whether `penny.trees` was deleted'
+    );
+    expect(textOf(result)).toContain('get_tileset_tool before retrying');
+    expect(mockHttpRequest.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    expect((await tool.run(input, withToken)).isError).toBe(true);
+    expect(calls()).toEqual([`DELETE ${TILESET}`]);
+  });
+
+  it('reports an unknown outcome when DELETE retries end in a 503', async () => {
+    const { httpRequest, calls } = routes({
+      [`DELETE ${TILESET}`]: { status: 503, body: { message: 'Unavailable' } }
+    });
+    const pipeline = new HttpPipeline(httpRequest);
+    pipeline.usePolicy(new RetryPolicy(1, 0));
+    const tool = new DeleteTilesetTool({
+      httpRequest: pipeline.execute.bind(pipeline)
+    });
+    const input = await requestConfirmation(tool);
+    const result = await tool.run(input, withToken);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('503: Unavailable');
+    expect(textOf(result)).toContain(
+      'unknown whether `penny.trees` was deleted'
+    );
+    expect(textOf(result)).toContain('get_tileset_tool before retrying');
+    expect(calls()).toEqual([`DELETE ${TILESET}`, `DELETE ${TILESET}`]);
+  });
+
   it('says when there is no such tileset', async () => {
     const { httpRequest } = routes({});
-    const result = await new DeleteTilesetTool({ httpRequest }).run(
-      { tileset: 'trees' },
-      withToken
-    );
+    const tool = new DeleteTilesetTool({ httpRequest });
+    tool.installTo(inApp(approve));
+    const result = await tool.run({ tileset: 'trees' }, withToken);
     expect(textOf(result)).toBe('No tileset `penny.trees`.');
   });
+
+  it.each([
+    { statuses: [429, 404], gone: false },
+    { statuses: [429, 429, 404], gone: false },
+    { statuses: [502, 404], gone: true },
+    { statuses: [502, 429, 404], gone: true }
+  ])(
+    'reports a missing tileset as gone only after a 5xx ($statuses)',
+    async ({ statuses, gone }) => {
+      const { httpRequest, calls } = routes({
+        [`DELETE ${TILESET}`]: statuses.map((status) => ({ status }))
+      });
+      const pipeline = new HttpPipeline(httpRequest);
+      pipeline.usePolicy(new RetryPolicy(3, 0));
+      const tool = new DeleteTilesetTool({
+        httpRequest: pipeline.execute.bind(pipeline)
+      });
+      tool.installTo(inApp(approve));
+
+      const result = await tool.run({ tileset: 'trees' }, withToken);
+      expect(calls()).toEqual(statuses.map(() => `DELETE ${TILESET}`));
+      if (!gone) {
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe('No tileset `penny.trees`.');
+        return;
+      }
+      expect(result.isError).toBe(false);
+      expect(result.structuredContent).toEqual({
+        tileset: 'penny.trees',
+        deleted: true
+      });
+      expect(textOf(result)).toContain('is gone');
+    }
+  );
 
   it('names the scopes a refused token needs', async () => {
     const { httpRequest } = routes({
       [`DELETE ${TILESET}`]: { status: 403, body: { message: 'Forbidden' } }
     });
-    const result = await new DeleteTilesetTool({ httpRequest }).run(
-      { tileset: 'trees' },
-      withToken
-    );
+    const tool = new DeleteTilesetTool({ httpRequest });
+    tool.installTo(inApp(approve));
+    const result = await tool.run({ tileset: 'trees' }, withToken);
     expect(textOf(result)).toContain(
       'tilesets:write and datasources:read scopes'
     );

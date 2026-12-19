@@ -1,27 +1,35 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import type { McpServer } from '@modelcontextprotocol/server';
+import type {
+  ElicitRequestFormParams,
+  McpServer,
+  ServerContext
+} from '@modelcontextprotocol/server';
+import type { ToolExecutionContext } from '../../utils/tracing.js';
 
-export type Confirmation = 'confirmed' | 'declined' | 'unavailable' | 'failed';
+type Confirmation = 'confirmed' | 'declined' | 'unavailable' | 'failed';
+
+export function requestSignal({ extra }: ToolExecutionContext) {
+  return (extra as ServerContext | undefined)?.mcpReq?.signal;
+}
 
 /**
- * Asks the user to confirm in the app, where the client supports elicitation. `unavailable` means the client
- * can't ask, `failed` that the prompt broke; neither is the user's answer.
+ * `unavailable` means the client lacks form support. `failed` means the
+ * form request failed. Only publish allows chat approval after a failure.
  */
 export async function confirmInApp(
   server: McpServer | null,
   message: string,
-  action: string
+  action: string,
+  signal?: AbortSignal
 ): Promise<Confirmation> {
-  if (
-    !server ||
-    server.server.getClientCapabilities?.()?.elicitation === undefined
-  ) {
+  signal?.throwIfAborted();
+  if (!server?.server.getClientCapabilities?.()?.elicitation?.form) {
     return 'unavailable';
   }
   try {
-    const reply = await server.server.elicitInput({
+    const prompt: ElicitRequestFormParams = {
       mode: 'form',
       message,
       requestedSchema: {
@@ -31,11 +39,14 @@ export async function confirmInApp(
         },
         required: ['confirm']
       }
-    });
+    };
+    const reply = await server.server.elicitInput(prompt, { signal });
     return reply.action === 'accept' && reply.content?.confirm === true
       ? 'confirmed'
       : 'declined';
   } catch {
+    // A cancelled tool call must not fall back to asking for approval in chat.
+    signal?.throwIfAborted();
     return 'failed';
   }
 }

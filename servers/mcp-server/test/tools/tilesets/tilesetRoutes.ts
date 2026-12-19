@@ -11,7 +11,7 @@ export const withToken = {
 
 export const TILESET = '/tilesets/v2/penny.trees';
 
-export type Reply = {
+type Reply = {
   status: number;
   body?: unknown;
   headers?: Record<string, string>;
@@ -51,11 +51,9 @@ export function routes(table: Record<string, Reply | Reply[]>) {
 
 export const apiTileset = (tags = {}) => ({
   tilesetId: 'penny.trees',
-  owner: 'penny',
   name: 'Trees',
   type: 'vector',
   visibility: 'private',
-  created: '2026-12-01T00:00:00.000Z',
   modified: '2026-12-02T00:00:00.000Z',
   tags
 });
@@ -63,11 +61,8 @@ export const apiTileset = (tags = {}) => ({
 export const apiJob = (stage: string, extra = {}) => ({
   id: 'job1',
   stage,
-  tilesetId: 'penny.trees',
   version: 'v2',
   errors: [],
   warnings: [],
-  created: 1,
-  completed: stage === 'success' ? 2 : null,
   ...extra
 });
