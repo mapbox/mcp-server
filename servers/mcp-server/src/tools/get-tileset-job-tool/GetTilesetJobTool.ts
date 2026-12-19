@@ -4,9 +4,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
-import { NO_ACCOUNT, errorResult } from '../shared/apiResults.js';
+import { NO_ACCOUNT, errorResult, okResult } from '../shared/apiResults.js';
 import { defaultSleep, type Sleep } from '../shared/callBudget.js';
-import { JobSchema, jobResult, waitForJob } from '../shared/tilesetJobs.js';
+import { JobSchema, describeJob, waitForJob } from '../shared/tilesetJobs.js';
 import { fullTilesetId } from '../shared/tilesets.js';
 import {
   GetTilesetJobInputSchema,
@@ -19,8 +19,8 @@ export class GetTilesetJobTool extends MapboxApiBasedTool<
 > {
   name = 'get_tileset_job_tool';
   description =
-    'Checks on a tileset publish job that was still running when publish_tileset_tool returned: its stage, ' +
-    'the version it publishes, the CU it used, and any errors.';
+    'Checks a publish job by ID and reports its stage, version, CU used and any errors. ' +
+    'Use a job ID from publish_tileset_tool or get_tileset_tool.';
   annotations = {
     title: 'Get Tileset Job',
     readOnlyHint: true,
@@ -62,6 +62,10 @@ export class GetTilesetJobTool extends MapboxApiBasedTool<
       deadline: started + input.wait_seconds * 1000,
       sleep: this.sleep
     });
-    return 'error' in job ? errorResult(job.error) : jobResult(job);
+    if ('error' in job) return errorResult(job.error);
+    return {
+      ...okResult(describeJob(job), job),
+      isError: job.stage === 'failed'
+    };
   }
 }

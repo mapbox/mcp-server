@@ -10,8 +10,11 @@ import {
   NO_ACCOUNT,
   errorResult,
   failure,
-  okResult
+  okResult,
+  reasonOf,
+  trimPeriod
 } from '../shared/apiResults.js';
+import { MAX_WAIT_SECONDS } from '../shared/callBudget.js';
 import {
   READ_SCOPES,
   WRITE_SCOPES,
@@ -22,7 +25,11 @@ import {
   workbenchHint,
   workbenchUrl
 } from '../shared/tilesets.js';
-import { resolveRecipe, type Recipe } from '../shared/tilesetRecipes.js';
+import {
+  recipeType,
+  resolveRecipe,
+  type Recipe
+} from '../shared/tilesetRecipes.js';
 import {
   UpdateTilesetRecipeInputSchema,
   type UpdateTilesetRecipeInput
@@ -31,16 +38,13 @@ import {
   UpdateTilesetRecipeOutputSchema,
   type UpdateTilesetRecipeOutput
 } from './UpdateTilesetRecipeTool.output.schema.js';
+import { mutateTileset } from '../shared/tilesetMutation.js';
 
-// PUT replaces the whole recipe. Queue updates per tileset in this process
-// so each add reads after the previous write finishes. A simpler local option
-// is to reject overlapping calls and ask the caller to retry.
-//
-// A stale GET can still miss that write, and Data Workbench or another server
-// can edit the recipe between GET and PUT. The API could catch both cases by
-// enforcing If-Match against the working recipe's revision. On HTTP 412, an
-// add should read the recipe again and merge the requested layers.
-const pendingUpdates = new Map<string, Promise<void>>();
+// PUT replaces the whole recipe. Reject overlapping updates in this process
+// so two adds cannot read and overwrite the same starting recipe. A stale GET
+// or an edit from another server or Data Workbench still needs API support
+// for If-Match on the recipe revision, then a fresh merge on 412.
+const updating = new Set<string>();
 
 export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
   typeof UpdateTilesetRecipeInputSchema,
@@ -57,7 +61,7 @@ export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
     title: 'Update Tileset Recipe',
     readOnlyHint: false,
     destructiveHint: true,
-    idempotentHint: true,
+    idempotentHint: false,
     openWorldHint: true
   };
 
@@ -82,70 +86,79 @@ export class UpdateTilesetRecipeTool extends MapboxApiBasedTool<
       return errorResult('add works with layers, not with a full recipe.');
     }
 
-    const signal = requestSignal(context);
-    const previous = pendingUpdates.get(id);
-    const current = Promise.withResolvers<void>();
-    pendingUpdates.set(id, current.promise);
-    try {
-      if (previous) {
-        await previous;
-        signal?.throwIfAborted();
-      }
-      const merged = input.add
-        ? await this.addToExisting(accessToken, id, resolved.recipe)
-        : resolved;
-      if ('error' in merged) return merged.error;
-
-      signal?.throwIfAborted();
-      return await this.putRecipe(accessToken, id, merged.recipe);
-    } finally {
-      current.resolve();
-      if (pendingUpdates.get(id) === current.promise) pendingUpdates.delete(id);
-    }
-  }
-
-  private async putRecipe(
-    accessToken: string,
-    id: string,
-    recipe: Recipe
-  ): Promise<CallToolResult> {
-    const response = await this.httpRequest(
-      tilesetsUrl(accessToken, `${id}/recipe`).toString(),
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(recipe)
-      }
-    );
-    if (response.status === 404) return noTileset(id);
-    if (!response.ok) {
-      return failure(
-        `Updating the recipe of \`${id}\``,
-        response,
-        await tilesetsErrorMessage(response),
-        WRITE_SCOPES
+    if (updating.has(id)) {
+      return errorResult(
+        `Another update to the recipe of \`${id}\` is still running. Nothing was written. Try again once it finishes.`
       );
     }
+    const caller = requestSignal(context);
+    const timeout = AbortSignal.timeout(MAX_WAIT_SECONDS * 1000);
+    const signal = caller ? AbortSignal.any([caller, timeout]) : timeout;
+    const url = tilesetsUrl(accessToken, `${id}/recipe`);
+    const notWritten = (reason: string) =>
+      errorResult(
+        `Updating the recipe of \`${id}\` stopped before the write started (${trimPeriod(reason)}). No recipe was written.`
+      );
+    updating.add(id);
+    // A PUT still in flight after the caller left keeps the tileset busy.
+    let busyUntil: Promise<unknown> = Promise.resolve();
+    try {
+      let { recipe } = resolved;
+      if (input.add) {
+        const merged = await this.addToExisting(url, id, recipe, signal).catch(
+          (error: unknown) => ({ error: notWritten(reasonOf(error)) })
+        );
+        if ('error' in merged) return merged.error;
+        recipe = merged.recipe;
+      }
 
-    const output: UpdateTilesetRecipeOutput = {
-      id,
-      workbench_url: workbenchUrl(id),
-      recipe
-    };
-    return okResult(
-      `Updated the recipe of \`${id}\`. Maps show the change once it is published with publish_tileset_tool.${workbenchHint(id)}`,
-      output
-    );
+      const outcome = await mutateTileset(
+        this.httpRequest,
+        url,
+        { method: 'PUT', body: JSON.stringify(recipe) },
+        signal
+      );
+      switch (outcome.status) {
+        case 'written': {
+          const output: UpdateTilesetRecipeOutput = {
+            id,
+            workbench_url: workbenchUrl(id, recipeType(recipe)),
+            recipe
+          };
+          return okResult(
+            `Updated the recipe of \`${id}\`. Maps show the change once it is published with publish_tileset_tool.${workbenchHint(output.workbench_url)}`,
+            output
+          );
+        }
+        case 'not_sent':
+          return notWritten(outcome.reason);
+        case 'unknown':
+          if (outcome.pending) busyUntil = outcome.pending;
+          return errorResult(
+            `It's unknown whether the change took effect for \`${id}\` (${trimPeriod(outcome.reason)}). Check the recipe with get_tileset_tool before retrying.`
+          );
+        case 'rejected':
+          if (outcome.response.status === 404) return noTileset(id);
+          return failure(
+            `Updating the recipe of \`${id}\``,
+            outcome.response,
+            outcome.message,
+            WRITE_SCOPES
+          );
+      }
+    } finally {
+      const free = () => updating.delete(id);
+      void busyUntil.then(free, free);
+    }
   }
 
   private async addToExisting(
-    accessToken: string,
+    url: URL,
     id: string,
-    added: Recipe
+    added: Recipe,
+    signal: AbortSignal
   ): Promise<{ recipe: Recipe } | { error: CallToolResult }> {
-    const response = await this.httpRequest(
-      tilesetsUrl(accessToken, `${id}/recipe`).toString()
-    );
+    const response = await this.httpRequest(url.toString(), { signal });
     if (!response.ok && response.status !== 404) {
       return {
         error: failure(

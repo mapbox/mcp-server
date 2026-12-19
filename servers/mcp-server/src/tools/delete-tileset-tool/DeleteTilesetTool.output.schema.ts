@@ -9,5 +9,5 @@ export const DeleteTilesetOutputSchema = z.object({
   confirmation_id: z
     .string()
     .optional()
-    .describe('Single-use ID returned when the app cannot ask for confirmation')
+    .describe('Single-use ID returned only when the client lacks form support')
 });

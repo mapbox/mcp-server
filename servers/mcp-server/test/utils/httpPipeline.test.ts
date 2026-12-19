@@ -85,6 +85,39 @@ describe('HttpPipeline', () => {
       expect(response.status).toBe(429);
     });
 
+    it('keeps the last response when a caller stops retries', async () => {
+      const failure = Response.json(
+        { message: 'Recipe write failed' },
+        { status: 500 }
+      );
+      const request = vi.fn().mockResolvedValue(failure);
+      const pipeline = new HttpPipeline(request);
+      pipeline.usePolicy(new RetryPolicy(2, 1000));
+      const waitForRetry = vi.fn().mockResolvedValue(false);
+      const response = await pipeline.execute('http://test', {
+        method: 'PUT',
+        waitForRetry
+      });
+
+      expect(waitForRetry).toHaveBeenCalledWith(failure, expect.any(Number));
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledWith('http://test', { method: 'PUT' });
+      expect(response).toBe(failure);
+      expect(await response.json()).toEqual({ message: 'Recipe write failed' });
+    });
+
+    it('still caps retries when a caller handles the delay', async () => {
+      const request = createMockFetch([{ status: 502 }]);
+      const pipeline = new HttpPipeline(request);
+      pipeline.usePolicy(new RetryPolicy(2));
+      const waitForRetry = vi.fn().mockResolvedValue(true);
+      const response = await pipeline.execute('http://test', { waitForRetry });
+
+      expect(response.status).toBe(502);
+      expect(waitForRetry).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenCalledTimes(3);
+    });
+
     it('does not retry a POST that failed with a 5xx', async () => {
       const mockFetch = createMockFetch([
         { status: 502 },
