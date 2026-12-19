@@ -189,7 +189,7 @@ describe('RenderMapTool', () => {
     expect(result.isError).toBe(true);
   });
 
-  it('renders a layer of a published tileset', async () => {
+  it('reports that the published tileset is still loading', async () => {
     const tool = new RenderMapTool({ httpRequest: vi.fn() });
     const result = await tool.run({
       layers: [
@@ -202,6 +202,11 @@ describe('RenderMapTool', () => {
       ]
     });
     expect(result.isError).toBe(false);
+    expect(result.content[0]).toMatchObject({
+      text: expect.stringMatching(
+        /^Prepared map .*Tileset layers are still loading\./
+      )
+    });
     expect(
       (result.structuredContent as { layer_count: number }).layer_count
     ).toBe(1);

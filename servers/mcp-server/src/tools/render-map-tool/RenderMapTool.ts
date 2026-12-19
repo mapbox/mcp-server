@@ -225,6 +225,7 @@ export class RenderMapTool extends BaseTool<
           }
 
           const layerCount = payload.layers?.length ?? 0;
+          const hasTilesets = payload.layers?.some((layer) => layer.tileset);
           const markerCount = payload.markers?.length ?? 0;
           const selfFetchCount = payload.selfFetch?.length ?? 0;
 
@@ -250,13 +251,15 @@ export class RenderMapTool extends BaseTool<
               ? ' Updated the base map style.'
               : '';
 
+          const mapStatus = hasTilesets ? 'Prepared map' : 'Rendered map';
           const text = explorer
             ? 'Opened an empty Mapbox map for the user to explore. ' +
               'To show data on a map, pass `payload_refs` or inline `layers`/`markers`.'
-            : `Rendered map with ${layerCount} layer${layerCount === 1 ? '' : 's'}` +
+            : `${mapStatus} with ${layerCount} layer${layerCount === 1 ? '' : 's'}` +
               ` and ${markerCount} marker${markerCount === 1 ? '' : 's'}` +
               (payload.summary ? ` — ${payload.summary}` : '') +
               '.' +
+              (hasTilesets ? ' Tileset layers are still loading.' : '') +
               baseMapConfigNote +
               selfFetchNote +
               staleNote;

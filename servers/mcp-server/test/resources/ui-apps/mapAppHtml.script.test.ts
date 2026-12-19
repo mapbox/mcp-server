@@ -1033,6 +1033,10 @@ describe('mapAppHtml baseMapConfig and slot', () => {
 });
 
 describe('mapAppHtml Satellite and Traffic toggles', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const routeLayer = {
     id: 'route',
     type: 'line',
@@ -1200,6 +1204,29 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     });
   });
 
+  it.each(['first', 'last'])(
+    'keeps sources separate when a colliding GeoJSON layer comes %s',
+    (order) => {
+      const sandbox = loadScriptSandbox();
+      const inline = { ...routeLayer, id: metadata.sourceId };
+      const trees = treesLayer('oaks', 'trees');
+      sendPayload(sandbox, {
+        layers: order === 'first' ? [inline, trees] : [trees, inline]
+      });
+
+      const { styleLayers, styleSources } = sandbox;
+      expect(styleSources[styleLayers.oaks.source as string].type).toBe(
+        'vector'
+      );
+      expect(
+        styleSources[styleLayers[inline.id].source as string]
+      ).toMatchObject({
+        type: 'geojson',
+        data: inline.data
+      });
+    }
+  );
+
   it("fits to a tileset's bounds once its TileJSON is read", async () => {
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
@@ -1215,6 +1242,68 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     sandbox.fireMapEvent('sourcedata', metadata);
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('keeps the route in view when tileset metadata arrives later', async () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sandbox.setFetchImpl(async () => ({
+      ok: true,
+      json: async () => ({
+        routes: [
+          { geometry: routeLayer.data.geometry, distance: 1000, duration: 60 }
+        ]
+      })
+    }));
+    sendPayload(sandbox, {
+      layers: [treesLayer('oaks', 'trees')],
+      selfFetch: [
+        {
+          tool: 'directions',
+          params: {
+            coordinates: routeLayer.data.geometry.coordinates.map(
+              ([longitude, latitude]) => ({ longitude, latitude })
+            ),
+            routing_profile: 'mapbox/driving'
+          }
+        }
+      ]
+    });
+    await vi.advanceTimersByTimeAsync(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+
+    sandbox.styleSources[metadata.sourceId].bounds = [-77, 38, -76, 39];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('keeps a move_map view while still checking tileset metadata', async () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({ webMcp: true });
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'tree')] });
+    await sandbox.webMcpTools.move_map.execute({
+      longitude: -77,
+      latitude: 38
+    });
+
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.styleSources[metadata.sourceId].vectorLayerIds = ['trees'];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+    expect(sandbox.errorEl?.textContent).toContain('has no layer tree');
+  });
+
+  it('cancels a scheduled tileset fit when the user pans', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    sandbox.fireMapEvent('movestart', { originalEvent: {} });
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
   });
 
   it("doesn't refit to a tileset once a later render sets the camera", async () => {
@@ -1277,7 +1366,7 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     expect(sandbox.fitBoundsCalls).toHaveLength(1);
   });
 
-  it('reports a tileset that fails to load after the Satellite button switches style', () => {
+  it('reports and clears tileset load errors across Satellite style changes', () => {
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
     sandbox.fireMapEvent('sourcedata', metadata);
@@ -1291,6 +1380,11 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     expect(sandbox.errorEl?.textContent).toBe(
       "Couldn't load tileset penny.trees: Unauthorized"
     );
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('sourcedata', metadata);
+    expect(sandbox.errorEl?.textContent).toBe('');
+    expect(sandbox.errorEl?.style.display).toBe('none');
   });
 
   it("clears a tileset's error when the map is drawn again", () => {
@@ -2445,7 +2539,7 @@ describe('mapAppHtml WebMCP tools', () => {
         }
       }
     });
-    expect(await pending).toContain('Drawn on the open map');
+    expect(await pending).toBe('Rendered map with 0 layers and 1 marker.');
     // Replaces what was there, as render_map_tool does.
     expect(JSON.parse(await webMcpTools.read_map.execute({})).places).toEqual([
       { name: 'Airport', longitude: 24.96, latitude: 60.32 }

@@ -517,6 +517,9 @@ ${initialDataScript}
     map = new mapboxgl.Map(mapOptions);
     map.addControl(new mapboxgl.NavigationControl(), 'top-left');
     map.addControl(new LayerToggleControl(), 'top-left');
+    map.on('movestart', function(e) {
+      if (e.originalEvent) cancelPendingFit();
+    });
     map.on('moveend', scheduleShareMapContext);
     addLabelInteractions();
     map.on('load', function() {
@@ -669,17 +672,25 @@ ${MAP_APP_TOOLS_JS}
     else pendingPayload = payload;
   }
 
-  function showError(message) {
+  var errorSource;
+  function showError(message, source) {
+    errorSource = source;
     loadingEl.style.display = 'none';
     errorEl.textContent = message;
     errorEl.style.display = 'block';
   }
 
-  // --- Renderer -------------------------------------------------------------
-  function teardown() {
-    stopTilesetWatch();
+  function clearError() {
+    errorSource = null;
     errorEl.style.display = 'none';
     errorEl.textContent = '';
+  }
+
+  // --- Renderer -------------------------------------------------------------
+  function teardown() {
+    cancelPendingFit();
+    stopTilesetWatch();
+    clearError();
     trackedLayerIds.forEach(function(id) {
       if (map.getLayer(id)) map.removeLayer(id);
     });
@@ -840,7 +851,9 @@ ${MAP_APP_TOOLS_JS}
   // A tileset's layers share one vector source.
   var TILESET_SOURCE = 'tileset:';
   function sourceIdOf(layer) {
-    return layer.tileset ? TILESET_SOURCE + layer.tileset : layer.id;
+    if (layer.tileset) return TILESET_SOURCE + layer.tileset;
+    // Escape the reserved prefix on GeoJSON sources. Tileset IDs cannot contain a colon.
+    return layer.id.startsWith(TILESET_SOURCE) ? TILESET_SOURCE + layer.id : layer.id;
   }
 
   function addSourceOf(layer) {
@@ -950,6 +963,7 @@ ${MAP_APP_TOOLS_JS}
   // After a style switch from the Satellite button: put back what setStyle
   // dropped, without refitting the camera the user may have moved.
   function restoreOverlays() {
+    if (errorSource === 'tileset') clearError();
     applyBaseMapConfig(currentBaseMapConfig);
     drawnLayers.forEach(function(layer) {
       addSourceOf(layer);
@@ -1218,10 +1232,16 @@ ${MAP_APP_TOOLS_JS}
     return (el && el.clientWidth) || window.innerWidth || 0;
   }
 
-  var lastFitBounds = null;
+  var fitTimer;
+  function cancelPendingFit() {
+    clearTimeout(fitTimer);
+    // A newer camera choice takes priority, but keep watching for load errors.
+    if (tilesetWatch) tilesetWatch.fit = false;
+  }
+
   function fitToBounds(bounds) {
-    lastFitBounds = bounds;
-    setTimeout(function() {
+    cancelPendingFit();
+    fitTimer = setTimeout(function() {
       map.resize();
       map.fitBounds(bounds, {
         padding: {
@@ -1265,9 +1285,8 @@ ${MAP_APP_TOOLS_JS}
     tilesetWatch = null;
   }
 
-  // A tileset's extent and layer names are only known once GL JS has read
-  // its TileJSON, and a tileset that can't be read only shows as an error
-  // event, so the model would otherwise be told it rendered.
+  // GL JS reads TileJSON after the tool returns. Report load failures and
+  // missing layers to the user on the map as the metadata arrives.
   function watchTilesets(layers, fit) {
     var pending = {};
     layers.forEach(function(layer) {
@@ -1282,11 +1301,12 @@ ${MAP_APP_TOOLS_JS}
     function settle(sourceId) {
       delete pending[sourceId];
       if (Object.keys(pending).length > 0) return;
-      stopTilesetWatch();
       var bounds = bbox.bounds();
-      if (fit && bounds) fitToBounds(bounds);
+      if (tilesetWatch.fit && bounds) fitToBounds(bounds);
+      stopTilesetWatch();
     }
     tilesetWatch = {
+      fit: fit,
       onData: function(e) {
         var wanted = pending[e.sourceId];
         var source = map.getSource(e.sourceId);
@@ -1295,7 +1315,7 @@ ${MAP_APP_TOOLS_JS}
         var missing = wanted.filter(function(l) { return known && known.indexOf(l) < 0; });
         if (missing.length > 0) {
           showError(name(e.sourceId) + ' has no layer ' + missing.join(', ') + '. ' +
-            (known.length > 0 ? 'Its layers: ' + known.join(', ') + '.' : 'It has no layers; is it published?'));
+            (known.length > 0 ? 'Its layers: ' + known.join(', ') + '.' : 'It has no layers; is it published?'), 'tileset');
         }
         var b = source.bounds;
         if (Array.isArray(b) && b.length >= 4) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
@@ -1309,7 +1329,7 @@ ${MAP_APP_TOOLS_JS}
           ((e.error && e.error.message) || 'unknown error') +
           (status === 401 || status === 403 || status === 404
             ? '. It must be published, and a private tileset only shows on a map using a token of its own account.'
-            : ''));
+            : ''), 'tileset');
         settle(e.sourceId);
       }
     };
@@ -1413,10 +1433,11 @@ ${MAP_APP_TOOLS_JS}
         function(rr) {
           var data = readResourceJson(rr);
           if (!data) return;
-          var src = map.getSource(payload.defer.layerId);
-          if (src && typeof src.setData === 'function') src.setData(data);
           drawnLayers.forEach(function(layer) {
-            if (layer.id === payload.defer.layerId) layer.data = data;
+            if (layer.id !== payload.defer.layerId || layer.tileset) return;
+            var src = map.getSource(sourceIdOf(layer));
+            if (src && typeof src.setData === 'function') src.setData(data);
+            layer.data = data;
           });
         },
         function() { /* ignore — keep what we rendered inline */ }
