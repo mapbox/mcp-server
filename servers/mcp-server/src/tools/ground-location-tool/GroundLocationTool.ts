@@ -260,7 +260,10 @@ export class GroundLocationTool extends MapboxApiBasedTool<
     accessToken: string,
     citations: string[]
   ): Promise<
-    Pick<GroundLocationOutput, 'land' | 'water' | 'traffic' | 'elevation_m'>
+    Pick<
+      GroundLocationOutput,
+      'land' | 'water' | 'traffic' | 'elevation_m' | 'elevation_error'
+    >
   > {
     const options = {
       httpRequest: this.httpRequest,
@@ -276,15 +279,31 @@ export class GroundLocationTool extends MapboxApiBasedTool<
         : undefined,
       wants.has('elevation')
         ? elevationsAt([[longitude, latitude]], MAX_ZOOM, options).then(
-            ([height]) => Math.round(height * 10) / 10 || 0,
-            () => undefined
+            ([height]): { height?: number; error?: string } => ({
+              height: Math.round(height * 10) / 10 || 0
+            }),
+            (error: unknown): { height?: number; error?: string } => {
+              const message =
+                error instanceof Error ? error.message : String(error);
+              this.log(
+                'warning',
+                `ground_location_tool: elevation: ${message}`
+              );
+              return { error: message };
+            }
           )
         : undefined
     ]);
     if (land || water) citations.push('Mapbox Tilequery API (Streets v8)');
     if (traffic) citations.push('Mapbox Tilequery API (Traffic v1)');
-    if (elevation !== undefined) citations.push('Mapbox Terrain-DEM');
-    return { land, water, traffic, elevation_m: elevation };
+    if (elevation?.height !== undefined) citations.push('Mapbox Terrain-DEM');
+    return {
+      land,
+      water,
+      traffic,
+      elevation_m: elevation?.height,
+      elevation_error: elevation?.error
+    };
   }
 
   /** "On the ground" lines: land use, protected area, building, water, elevation. */
@@ -345,6 +364,9 @@ export class GroundLocationTool extends MapboxApiBasedTool<
       lines.push(
         `Elevation: ${(Math.round(result.elevation_m) || 0).toLocaleString('en-US')} m`
       );
+    }
+    if (result.elevation_error) {
+      lines.push(`Elevation: unavailable (${result.elevation_error})`);
     }
     return lines;
   }

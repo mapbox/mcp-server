@@ -119,6 +119,12 @@ export const GroundLocationOutputSchema = z
       .describe(
         'Ground elevation above sea level, from Mapbox Terrain-DEM (include: elevation)'
       ),
+    elevation_error: z
+      .string()
+      .optional()
+      .describe(
+        'Why elevation_m is missing when elevation was asked for: the terrain tile error'
+      ),
     citations: z
       .array(z.string())
       .describe('Mapbox APIs used to produce this grounded response'),

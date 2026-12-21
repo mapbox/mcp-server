@@ -20,6 +20,7 @@ import {
   MAX_ZOOM,
   TERRAIN_TILESET,
   TerrainTileError,
+  rateLimitMayClear,
   chooseZoom,
   climbAndDescent,
   elevationsWithRetry,
@@ -133,11 +134,15 @@ export class ElevationTool extends MapboxApiBasedTool<
       return await this.pathResult(line, drawLine, options);
     } catch (error) {
       if (error instanceof TerrainTileError) {
-        return this.error(
-          error.status === 401 || error.status === 403
-            ? `Terrain tiles refused the access token (${error.status}). Check that the token is valid and can read Mapbox tilesets, which default public tokens can.`
-            : error.message
-        );
+        if (error.status === 401 || error.status === 403) {
+          return this.error(
+            `Terrain tiles refused the access token (${error.status}). Check that the token is valid and can read Mapbox tilesets, which default public tokens can.`
+          );
+        }
+        if (error.status === 429) {
+          return this.error(`${error.message}\n\n${rateLimitAdvice(error)}`);
+        }
+        return this.error(error.message);
       }
       throw error;
     }
@@ -373,4 +378,19 @@ export class ElevationTool extends MapboxApiBasedTool<
       isError: false
     };
   }
+}
+
+/**
+ * What the model should do after a 429. Most refusals on the hosted server
+ * come from accounts that are refused every terrain tile, so calling again
+ * only repeats the error.
+ */
+function rateLimitAdvice(error: TerrainTileError): string {
+  if (error.details?.limit === 0) {
+    return "This Mapbox account isn't allowed any terrain tile requests, so calling elevation_tool again will fail the same way. Tell the user elevation isn't available for their account; don't retry.";
+  }
+  if (!rateLimitMayClear(error) && error.details?.reset !== undefined) {
+    return `Mapbox is limiting terrain tile requests for this account until ${new Date(error.details.reset * 1000).toISOString()}. Don't call elevation_tool again before then; tell the user elevation is temporarily unavailable.`;
+  }
+  return "Mapbox refused terrain tiles for this account. Don't call elevation_tool again in a loop: one retry later at most, then tell the user elevation isn't available right now.";
 }

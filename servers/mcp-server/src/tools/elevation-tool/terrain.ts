@@ -188,7 +188,9 @@ export async function elevationsAt(
             response.status,
             response.statusText,
             keys.length,
-            zoom
+            zoom,
+            undefined,
+            await refusalDetails(response)
           );
         }
         tiles.set(
@@ -218,6 +220,78 @@ export async function elevationsAt(
     const tile = tiles.get(`${zoom}/${tx}/${ty}`) as Tile;
     return heightInTile(tile, x - tx, y - ty);
   });
+}
+
+/** What a refused tile response says about why, when it says anything. */
+export interface RefusalDetails {
+  /** `x-rate-limit-limit`: requests allowed per window. 0 means none at all. */
+  limit?: number;
+  /** `x-rate-limit-reset`: when the window ends, in Unix seconds. */
+  reset?: number;
+  /** The response body's `message`, or its text, shortened. */
+  message?: string;
+}
+
+function headerNumber(response: Response, name: string): number | undefined {
+  const value = response.headers?.get?.(name);
+  if (value === null || value === undefined || value.trim() === '') {
+    return undefined;
+  }
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+async function refusalDetails(
+  response: Response
+): Promise<RefusalDetails | undefined> {
+  const details: RefusalDetails = {
+    limit: headerNumber(response, 'x-rate-limit-limit'),
+    reset: headerNumber(response, 'x-rate-limit-reset')
+  };
+  try {
+    const text = (await response.text?.())?.trim();
+    if (text) {
+      let message = text;
+      try {
+        const body = JSON.parse(text) as { message?: unknown };
+        if (typeof body.message === 'string') message = body.message;
+      } catch {
+        // Not JSON: keep the text.
+      }
+      details.message = message
+        .replace(/\s+/g, ' ')
+        // Never echo a token into an error that gets logged.
+        .replace(/\b(pk|sk|tk)\.[\w.-]+/g, '$1.***')
+        .replace(/(access_token=)[^&\s"]+/g, '$1***')
+        .slice(0, 200);
+    }
+  } catch {
+    // No readable body.
+  }
+  return details.limit === undefined &&
+    details.reset === undefined &&
+    details.message === undefined
+    ? undefined
+    : details;
+}
+
+/** Longest wait before a reset that a coarser retry is still worth trying. */
+const MAX_RETRY_WAIT_MS = 2000;
+
+/**
+ * Whether a 429 can clear within one call: not when the account's limit for
+ * terrain tiles is 0, nor when its window ends well after a short pause.
+ */
+export function rateLimitMayClear(
+  error: TerrainTileError,
+  now: number = Date.now()
+): boolean {
+  const details = error.details;
+  if (details?.limit === 0) return false;
+  if (details?.reset !== undefined) {
+    return details.reset * 1000 - now <= MAX_RETRY_WAIT_MS;
+  }
+  return true;
 }
 
 /**
@@ -250,7 +324,9 @@ export async function elevationsWithRetry(
     return { heights: await elevationsAt(points, zoom, options), zoom };
   } catch (error) {
     const coarser =
-      error instanceof TerrainTileError && error.status === 429
+      error instanceof TerrainTileError &&
+      error.status === 429 &&
+      rateLimitMayClear(error)
         ? retryZoom(points, zoom)
         : undefined;
     if (coarser === undefined) throw error;
@@ -277,7 +353,8 @@ export async function elevationsWithRetry(
           retryError.statusText,
           retryError.tiles,
           retryError.zoom,
-          { tiles: first.tiles, zoom: first.zoom }
+          { tiles: first.tiles, zoom: first.zoom },
+          retryError.details
         );
       }
       throw retryError;
@@ -292,7 +369,9 @@ export class TerrainTileError extends Error {
     readonly tiles?: number,
     readonly zoom?: number,
     /** The first try's size, when this is the coarser retry's error. */
-    readonly firstTry?: { tiles: number; zoom: number }
+    readonly firstTry?: { tiles: number; zoom: number },
+    /** Rate limit headers and body message of the refused response. */
+    readonly details?: RefusalDetails
   ) {
     const count = (n: number, z?: number) =>
       `${n} tile${n === 1 ? '' : 's'} at zoom ${z}`;
@@ -301,8 +380,18 @@ export class TerrainTileError extends Error {
       : '';
     const size =
       tiles === undefined ? '' : ` (one of ${count(tiles, zoom)}${retried})`;
+    const limits = [
+      details?.limit !== undefined ? `limit ${details.limit}` : undefined,
+      details?.reset !== undefined
+        ? `resets ${new Date(details.reset * 1000).toISOString()}`
+        : undefined
+    ].filter(Boolean);
+    const why = [
+      limits.length ? ` [${limits.join(', ')}]` : '',
+      details?.message ? `: ${details.message}` : ''
+    ].join('');
     super(
-      `Terrain tile request failed: ${`${status} ${statusText}`.trim()}${size}`
+      `Terrain tile request failed: ${`${status} ${statusText}`.trim()}${size}${why}`
     );
   }
 }
