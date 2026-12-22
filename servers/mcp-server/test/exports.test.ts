@@ -18,9 +18,14 @@ describe('Package exports', () => {
     });
 
     it('should export tool classes', async () => {
-      const { DirectionsTool, SearchAndGeocodeTool, IsochroneTool } =
-        await import('../src/tools/index.js');
+      const {
+        DeleteTilesetTool,
+        DirectionsTool,
+        SearchAndGeocodeTool,
+        IsochroneTool
+      } = await import('../src/tools/index.js');
 
+      expect(DeleteTilesetTool).toBeDefined();
       expect(DirectionsTool).toBeDefined();
       expect(SearchAndGeocodeTool).toBeDefined();
       expect(IsochroneTool).toBeDefined();

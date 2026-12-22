@@ -396,6 +396,33 @@ await server.connect(transport);
 
 The tools and resources are built against MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), so `installTo` needs a v2 `McpServer`. A v1 `McpServer` from `@modelcontextprotocol/sdk` won't work.
 
+### Sharing delete confirmations across instances
+
+By default, `delete_tileset_tool` keeps pending chat confirmations in memory. If the two calls can reach different instances, install one `DeleteTilesetTool` per server with a shared `DeleteConfirmationStore`. Replace the registry's default instance when installing the tools.
+
+```typescript
+import type { McpServer } from '@modelcontextprotocol/server';
+import {
+  DeleteTilesetTool,
+  getAllTools,
+  type DeleteConfirmationStore
+} from '@mapbox/mcp-server/tools';
+import { httpRequest } from '@mapbox/mcp-server/utils';
+
+function installTools(
+  server: McpServer,
+  confirmationStore: DeleteConfirmationStore
+) {
+  const deletion = new DeleteTilesetTool({ httpRequest, confirmationStore });
+  for (const tool of getAllTools()) {
+    const configured = tool.name === deletion.name ? deletion : tool;
+    configured.installTo(server);
+  }
+}
+```
+
+The store receives an opaque key bound to the tileset, access token and confirmation ID. `save(key, ttlSeconds)` must set the expiry (300 seconds) and return `true` only after saving the key. `consume(key)` must remove a live key atomically and return `true` only to the caller that removed it. A separate read followed by a delete can let two callers succeed. If the store fails, the tool stops without deleting the tileset. Clients with form support still require in-app approval.
+
 ### Directions routes by reference
 
 Long `directions_tool` routes are too big to hand to a model: above 50 KB the tool returns a summary without the geometry. If your app draws routes itself, pass the model the short ref from `structuredContent.mapboxRender.ref` (a few hundred bytes, in every result) and fetch the full route when you need it:

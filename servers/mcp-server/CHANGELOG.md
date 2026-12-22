@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Improvements
+
+- **Shared tileset delete confirmations.** Servers running multiple instances can pass a shared `confirmationStore` to `DeleteTilesetTool` so a different instance can complete a chat confirmation. The ID remains single-use and expires after five minutes. The default store stays in memory.
+
 ## 0.20.1 - 2026-12-22
 
 ### Bug Fixes

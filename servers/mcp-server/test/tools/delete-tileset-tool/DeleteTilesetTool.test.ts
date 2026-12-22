@@ -13,6 +13,10 @@ import {
 } from '../tilesets/tilesetRoutes.js';
 
 describe('DeleteTilesetTool', () => {
+  const otherToken = {
+    http: { authInfo: { token: `${token}2` } }
+  } as typeof withToken;
+
   async function requestConfirmation(tool: DeleteTilesetTool) {
     const result = await tool.run({ tileset: 'trees' }, withToken);
     const output = structuredOf<{ confirmation_id: string }>(result);
@@ -52,9 +56,6 @@ describe('DeleteTilesetTool', () => {
     const { httpRequest, calls } = routes({});
     const tool = new DeleteTilesetTool({ httpRequest });
     const input = await requestConfirmation(tool);
-    const otherToken = {
-      http: { authInfo: { token: `${token}2` } }
-    } as typeof withToken;
     expect(
       (await tool.run({ ...input, tileset: 'roads' }, withToken)).isError
     ).toBe(true);
@@ -66,6 +67,98 @@ describe('DeleteTilesetTool', () => {
     } finally {
       vi.useRealTimers();
     }
+    expect(calls()).toEqual([]);
+  });
+
+  it('lets another server consume a shared confirmation exactly once', async () => {
+    const { httpRequest, calls } = routes({
+      [`DELETE ${TILESET}`]: { status: 204 }
+    });
+    const keys = new Set<string>();
+    const save = vi.fn(async (key: string, _ttlSeconds: number) => {
+      keys.add(key);
+      return true;
+    });
+    const server = () =>
+      new DeleteTilesetTool({
+        httpRequest,
+        confirmationStore: { save, consume: async (key) => keys.delete(key) }
+      });
+    const input = await requestConfirmation(server());
+    expect(save).toHaveBeenCalledWith(expect.any(String), 300);
+    const [key] = save.mock.calls[0];
+    expect(key).not.toContain(token);
+    expect(key).not.toContain(input.confirmation_id);
+    expect(key).not.toContain(input.tileset);
+
+    expect((await server().run(input, otherToken)).isError).toBe(true);
+    expect(
+      (await server().run({ ...input, confirmation_id: 'wrong' }, withToken))
+        .isError
+    ).toBe(true);
+    expect(
+      (await server().run({ ...input, tileset: 'roads' }, withToken)).isError
+    ).toBe(true);
+    expect(calls()).toEqual([]);
+
+    const results = await Promise.all([
+      server().run(input, withToken),
+      server().run(input, withToken)
+    ]);
+    expect(results.map((result) => result.structuredContent)).toContainEqual({
+      tileset: input.tileset,
+      deleted: true
+    });
+    expect(results.filter((result) => result.isError)).toHaveLength(1);
+    expect(keys.size).toBe(0);
+    expect(calls()).toEqual([`DELETE ${TILESET}`]);
+  });
+
+  it('does not issue an ID or delete when the shared store fails', async () => {
+    const { httpRequest, calls } = routes({});
+    // An ID valid in this process must not bypass the shared store.
+    const local = await requestConfirmation(
+      new DeleteTilesetTool({ httpRequest })
+    );
+    const tool = new DeleteTilesetTool({
+      httpRequest,
+      confirmationStore: {
+        save: async () => false,
+        consume: async () => {
+          throw new Error('private backend details');
+        }
+      }
+    });
+    for (const input of [{ tileset: 'trees' }, local]) {
+      const result = await tool.run(input, withToken);
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('Nothing was deleted');
+      expect(textOf(result)).not.toContain('private backend details');
+      expect(result.structuredContent).toBeUndefined();
+    }
+    expect(calls()).toEqual([]);
+  });
+
+  it('stops waiting for a shared confirmation on cancellation and ignores a late success', async () => {
+    const { httpRequest, calls } = routes({});
+    const controller = new AbortController();
+    const pending = Promise.withResolvers<boolean>();
+    const tool = new DeleteTilesetTool({
+      httpRequest,
+      confirmationStore: {
+        save: async () => true,
+        consume: () => {
+          controller.abort();
+          return pending.promise;
+        }
+      }
+    });
+    const input = await requestConfirmation(tool);
+    const mcpReq = { ...withToken.mcpReq, signal: controller.signal };
+    const result = await tool.run(input, { ...withToken, mcpReq });
+    expect(result.isError).toBe(true);
+    pending.resolve(true);
+    await pending.promise;
     expect(calls()).toEqual([]);
   });
 

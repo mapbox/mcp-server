@@ -1,10 +1,9 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
-import { getOwnerKeyFromToken, ownerKeyMatches } from '../../utils/jwtUtils.js';
 import { temporaryResourceManager } from '../../utils/temporaryResourceManager.js';
 import type { ToolExecutionContext } from '../../utils/tracing.js';
 import type { HttpRequest } from '../../utils/types.js';
@@ -32,6 +31,32 @@ import { budget, MAX_WAIT_SECONDS } from '../shared/callBudget.js';
 
 const CONFIRMATION_MINUTES = 5;
 
+/** Shared by all instances that can receive either call of a chat confirmation. */
+export interface DeleteConfirmationStore {
+  /** Save an opaque marker for ttlSeconds. Return true only after it is stored. */
+  save(key: string, ttlSeconds: number): Promise<boolean>;
+  /** Atomically remove the marker. Only the caller that removed a live key returns true. */
+  consume(key: string): Promise<boolean>;
+}
+
+const localConfirmations: DeleteConfirmationStore = {
+  async save(key, ttlSeconds) {
+    temporaryResourceManager.create({
+      id: key,
+      uri: key,
+      data: key,
+      ttl: ttlSeconds * 1000
+    });
+    return true;
+  },
+  async consume(key) {
+    // get checks expiry. Keep both operations synchronous to prevent reuse.
+    if (!temporaryResourceManager.get(key)) return false;
+    return temporaryResourceManager.delete(key);
+  }
+};
+
+/** Delete a tileset after in-app approval or a single-use chat confirmation. */
 export class DeleteTilesetTool extends MapboxApiBasedTool<
   typeof DeleteTilesetInputSchema,
   typeof DeleteTilesetOutputSchema
@@ -50,12 +75,18 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
     openWorldHint: true
   };
 
-  constructor({ httpRequest }: { httpRequest: HttpRequest }) {
+  private readonly confirmationStore: DeleteConfirmationStore;
+
+  constructor(options: {
+    httpRequest: HttpRequest;
+    confirmationStore?: DeleteConfirmationStore;
+  }) {
     super({
       inputSchema: DeleteTilesetInputSchema,
       outputSchema: DeleteTilesetOutputSchema,
-      httpRequest
+      httpRequest: options.httpRequest
     });
+    this.confirmationStore = options.confirmationStore ?? localConfirmations;
   }
 
   protected async execute(
@@ -93,42 +124,44 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
         }
       );
     }
+    const timeout = budget(started, MAX_WAIT_SECONDS * 1000);
+    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
     if (confirmation === 'unavailable') {
-      signal?.throwIfAborted();
       const confirmationId =
         input.confirmation_id ?? randomBytes(12).toString('base64url');
-      const uri = `delete-tileset:${confirmationId}`;
-      const owner = getOwnerKeyFromToken(accessToken);
+      // Bind the key to the token and tileset without exposing either to the store.
+      const digest = createHmac('sha256', accessToken)
+        .update(JSON.stringify([id, confirmationId]))
+        .digest('base64url');
+      const ok = await this.updateConfirmation(
+        `delete-tileset:${digest}`,
+        input.confirmation_id ? 'consume' : 'save',
+        deadline
+      );
+      if (input.confirmation_id && ok === false) {
+        return errorResult(
+          `Invalid or expired confirmation for \`${id}\`. Nothing was deleted. Call again without confirmation_id to request a new confirmation.`
+        );
+      }
+      if (ok !== true) {
+        return errorResult(
+          `Couldn't confirm deletion of \`${id}\`. Nothing was deleted.`
+        );
+      }
       if (!input.confirmation_id) {
-        temporaryResourceManager.create({
-          id: confirmationId,
-          uri,
-          data: id,
-          owner,
-          ttl: CONFIRMATION_MINUTES * 60_000
-        });
         return okResult(
           `Nothing was deleted. Ask the user, "${prompt}" ` +
             `Only if they agree, call again with confirmation_id "${confirmationId}" within ${CONFIRMATION_MINUTES} minutes.`,
           { tileset: id, deleted: false, confirmation_id: confirmationId }
         );
       }
-      const pending = temporaryResourceManager.get(uri);
-      if (pending?.data !== id || !ownerKeyMatches(pending.owner, owner)) {
-        return errorResult(
-          `Invalid or expired confirmation for \`${id}\`. Nothing was deleted. Call again without confirmation_id to request a new confirmation.`
-        );
-      }
-      // Consume before the request so concurrent calls cannot reuse the confirmation.
-      temporaryResourceManager.delete(uri);
     }
 
-    const timeout = budget(started, MAX_WAIT_SECONDS * 1000);
     const outcome = await mutateTileset(
       this.httpRequest,
       tilesetsUrl(accessToken, id),
       { method: 'DELETE' },
-      signal ? AbortSignal.any([signal, timeout]) : timeout
+      deadline
     );
     switch (outcome.status) {
       case 'written':
@@ -154,6 +187,31 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
         return errorResult(
           `It's unknown whether \`${id}\` was deleted (${trimPeriod(outcome.reason)}). Check with get_tileset_tool before retrying.`
         );
+    }
+  }
+
+  /** A remote store may stall. Stop waiting at the same deadline as the DELETE. */
+  private async updateConfirmation(
+    key: string,
+    action: 'save' | 'consume',
+    signal: AbortSignal
+  ): Promise<boolean | undefined> {
+    if (signal.aborted) return;
+    const stopped = Promise.withResolvers<undefined>();
+    const onAbort = () => stopped.resolve(undefined);
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const pending =
+        action === 'consume'
+          ? this.confirmationStore.consume(key)
+          : this.confirmationStore.save(key, CONFIRMATION_MINUTES * 60);
+      const ok = await Promise.race([pending, stopped.promise]);
+      return signal.aborted ? undefined : ok;
+    } catch {
+      // Store errors can contain private connection details.
+      return undefined;
+    } finally {
+      signal.removeEventListener('abort', onAbort);
     }
   }
 }
