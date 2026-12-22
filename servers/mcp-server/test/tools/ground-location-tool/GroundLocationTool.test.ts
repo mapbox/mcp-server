@@ -493,6 +493,42 @@ describe('GroundLocationTool', () => {
       );
     });
 
+    it('says why elevation is missing when terrain tiles are refused', async () => {
+      const { tool, mockFetch } = setupMockHttp({
+        'geocode/v6/reverse': geocodeResponse,
+        'isochrone/v1': isochroneResponse
+      });
+      const answer = mockFetch.getMockImplementation()!;
+      mockFetch.mockImplementation((url: string) =>
+        url.includes('mapbox-terrain-dem-v1')
+          ? Promise.resolve({
+              ok: false,
+              status: 429,
+              statusText: 'Too Many Requests',
+              headers: new Headers({ 'x-rate-limit-limit': '0' }),
+              text: async () => ''
+            })
+          : answer(url)
+      );
+
+      const result = await tool.run({
+        longitude: -122.4013,
+        latitude: 37.7887,
+        include: ['elevation']
+      });
+
+      expect(result.isError).toBe(false);
+      const sc = result.structuredContent as Record<string, unknown>;
+      expect(sc.elevation_m).toBeUndefined();
+      expect(sc.elevation_error).toMatch(
+        /^Terrain tile request failed: 429 Too Many Requests .*\[limit 0\]/
+      );
+      expect(sc.citations).not.toContain('Mapbox Terrain-DEM');
+      expect(textOf(result)).toContain(
+        'Elevation: unavailable (Terrain tile request failed: 429'
+      );
+    });
+
     it('reports only what include asks for', async () => {
       const { tool, mockFetch } = setupMockHttp({
         'geocode/v6/reverse': geocodeResponse,
