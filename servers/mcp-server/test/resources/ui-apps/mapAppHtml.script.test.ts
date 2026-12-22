@@ -1413,8 +1413,10 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     );
   });
 
-  it('puts tileset layers back after the Satellite button switches style', () => {
+  it('restores tileset layers and fits once if Satellite is clicked before metadata arrives', () => {
+    vi.useFakeTimers();
     const sandbox = loadScriptSandbox();
+    const fit = vi.spyOn(sandbox.map, 'fitBounds');
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
 
     buttons(sandbox).satellite.__fireClick();
@@ -1423,6 +1425,39 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
       type: 'vector'
     });
     expect(sandbox.styleLayers.oaks).toMatchObject({ 'source-layer': 'trees' });
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(fit).toHaveBeenCalledWith(
+      [
+        [-123, 37],
+        [-122, 38]
+      ],
+      expect.anything()
+    );
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(fit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a user pan while the Satellite style is loading', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.map.once = (_, onLoad) => {
+      sandbox.fireMapEvent('movestart', {
+        originalEvent: { type: 'mousemove' }
+      });
+      onLoad();
+    };
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
   });
 
   it('reapplies the base map config after the Satellite button switches style', () => {

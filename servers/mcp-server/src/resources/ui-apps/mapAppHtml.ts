@@ -276,6 +276,9 @@ ${initialDataScript}
   // button puts these back (see restoreOverlays).
   var drawnLayers = [];
   var tilesetWatch = null;
+  // Satellite replaces the listeners. A pan during the switch must still
+  // cancel the initial fit.
+  var pendingTilesetFit = false;
   var currentBaseMapConfig = null;
   var payloadLegend = [];
   var trafficOn = false;
@@ -960,8 +963,7 @@ ${MAP_APP_TOOLS_JS}
     map.once('style.load', afterLoad);
   }
 
-  // After a style switch from the Satellite button: put back what setStyle
-  // dropped, without refitting the camera the user may have moved.
+  // Restore the overlays and resume any initial fit still waiting for TileJSON.
   function restoreOverlays() {
     if (errorSource === 'tileset') clearError();
     applyBaseMapConfig(currentBaseMapConfig);
@@ -970,7 +972,7 @@ ${MAP_APP_TOOLS_JS}
       if (!map.getLayer(layer.id)) map.addLayer(layerDefinition(layer));
     });
     stopTilesetWatch();
-    watchTilesets(drawnLayers, false);
+    watchTilesets(drawnLayers);
     if (trafficOn) addTrafficLayer();
   }
 
@@ -1236,7 +1238,7 @@ ${MAP_APP_TOOLS_JS}
   function cancelPendingFit() {
     clearTimeout(fitTimer);
     // A newer camera choice takes priority, but keep watching for load errors.
-    if (tilesetWatch) tilesetWatch.fit = false;
+    pendingTilesetFit = false;
   }
 
   function fitToBounds(bounds) {
@@ -1287,7 +1289,7 @@ ${MAP_APP_TOOLS_JS}
 
   // GL JS reads TileJSON after the tool returns. Report load failures and
   // missing layers to the user on the map as the metadata arrives.
-  function watchTilesets(layers, fit) {
+  function watchTilesets(layers) {
     var pending = {};
     layers.forEach(function(layer) {
       if (!layer || !layer.tileset) return;
@@ -1302,11 +1304,11 @@ ${MAP_APP_TOOLS_JS}
       delete pending[sourceId];
       if (Object.keys(pending).length > 0) return;
       var bounds = bbox.bounds();
-      if (tilesetWatch.fit && bounds) fitToBounds(bounds);
+      if (pendingTilesetFit && bounds) fitToBounds(bounds);
+      pendingTilesetFit = false;
       stopTilesetWatch();
     }
     tilesetWatch = {
-      fit: fit,
       onData: function(e) {
         var wanted = pending[e.sourceId];
         var source = map.getSource(e.sourceId);
@@ -1407,6 +1409,7 @@ ${MAP_APP_TOOLS_JS}
     loadingEl.style.display = 'none';
     requestSizeToFit();
 
+    watchTilesets(layers);
     // Camera: explicit camera takes precedence; otherwise auto-fit.
     var camera = payload.camera || {};
     if (camera.bounds) {
@@ -1423,8 +1426,8 @@ ${MAP_APP_TOOLS_JS}
     } else {
       var bounds = bbox.bounds();
       if (bounds) fitToBounds(bounds);
+      else if (tilesetWatch) pendingTilesetFit = true;
     }
-    watchTilesets(layers, !camera.bounds && !camera.center && !bbox.bounds());
 
     // Deferred large-geometry fetch.
     if (payload.defer && typeof payload.defer.resourceUri === 'string' &&
