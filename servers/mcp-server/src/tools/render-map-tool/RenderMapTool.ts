@@ -40,10 +40,8 @@ import type { HttpRequest } from '../../utils/types.js';
 /**
  * `render_map_tool` — the single visualization primitive for Mapbox MCP.
  *
- * Every other Mapbox tool that returns geospatial output stashes a
- * `MapAppPayload` server-side and surfaces a short ref in its
- * `structuredContent.mapboxRender.ref`. The LLM hands those refs to this tool
- * to display the data on a live Mapbox GL JS map.
+ * The map can combine refs from other tools with inline GeoJSON,
+ * published vector tileset layers and markers.
  *
  * Two reasons it's a separate tool:
  *   1. MCP App hosts (Claude Desktop today) only fully render the iframe
@@ -89,14 +87,14 @@ export class RenderMapTool extends BaseTool<
     '(redraw_map, which takes the same arguments as this tool, search_map, ' +
     'add_places, move_map, read_map): use them to change that map, because ' +
     'another call to this tool opens a second map. ' +
-    'Preferred usage: any other Mapbox tool returns a `mapboxRender.ref` URI in ' +
-    'its structuredContent — pass that ref via `payload_refs: ["..."]`. ' +
+    'When another tool returns `structuredContent.mapboxRender.ref`, ' +
+    'pass that ref unchanged via `payload_refs: ["..."]`. ' +
     'You can pass multiple refs to merge several datasets (e.g. a search ' +
     'result + a route) onto one map. ' +
     'Inline `layers`/`markers`/`legend` fields are also supported for ' +
-    'hand-composed payloads from raw GeoJSON. To draw a published tileset, such as ' +
-    "one of the user's, give a layer `tileset` (account.id) and `sourceLayer` instead of " +
-    '`data`. For a hand-composed POI marker ' +
+    'hand-composed payloads from raw GeoJSON. To draw a published vector tileset, ' +
+    'give the layer `tileset` (account.id) and `sourceLayer`. Omit `data`. ' +
+    'For a hand-composed POI marker ' +
     '(e.g. built from category_search_tool/search_and_geocode_tool/' +
     "place_details_tool output), set `markers[].id` to the place's mapbox_id " +
     '— this gets it the same auto-enriching results carousel (popularity ' +

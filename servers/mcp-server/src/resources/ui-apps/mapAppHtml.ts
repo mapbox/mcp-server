@@ -520,8 +520,11 @@ ${initialDataScript}
     map = new mapboxgl.Map(mapOptions);
     map.addControl(new mapboxgl.NavigationControl(), 'top-left');
     map.addControl(new LayerToggleControl(), 'top-left');
+    // GL JS also fires movestart with the browser event when the map resizes.
+    var resizeEvents = ['resize', 'orientationchange', 'fullscreenchange', 'webkitfullscreenchange'];
     map.on('movestart', function(e) {
-      if (e.originalEvent) cancelPendingFit();
+      if (!e.originalEvent || resizeEvents.indexOf(e.originalEvent.type) >= 0) return;
+      cancelPendingFit();
     });
     map.on('moveend', scheduleShareMapContext);
     addLabelInteractions();
@@ -868,13 +871,21 @@ ${MAP_APP_TOOLS_JS}
     if (trackedSourceIds.indexOf(id) < 0) trackedSourceIds.push(id);
   }
 
+  function drawLayer(layer) {
+    addSourceOf(layer);
+    map.addLayer(layerDefinition(layer));
+    // GL JS skips an invalid layer without throwing.
+    if (!map.getLayer(layer.id)) {
+      showError('Could not draw layer ' + layer.id + '. Check its filter and style.');
+    }
+  }
+
   // Shared by render() (full rebuild) and mergeAdditionalPayload() (adds
   // on top of what's already drawn, for self-fetched layers that resolve
   // after the initial render).
   function addOneLayer(layer, bbox) {
     if (!layer || !layer.id || !(layer.data || layer.tileset)) return;
-    addSourceOf(layer);
-    map.addLayer(layerDefinition(layer));
+    drawLayer(layer);
     trackedLayerIds.push(layer.id);
     drawnLayers.push(layer);
 
@@ -968,8 +979,7 @@ ${MAP_APP_TOOLS_JS}
     if (errorSource === 'tileset') clearError();
     applyBaseMapConfig(currentBaseMapConfig);
     drawnLayers.forEach(function(layer) {
-      addSourceOf(layer);
-      if (!map.getLayer(layer.id)) map.addLayer(layerDefinition(layer));
+      if (!map.getLayer(layer.id)) drawLayer(layer);
     });
     stopTilesetWatch();
     watchTilesets(drawnLayers);
@@ -1304,8 +1314,8 @@ ${MAP_APP_TOOLS_JS}
       delete pending[sourceId];
       if (Object.keys(pending).length > 0) return;
       var bounds = bbox.bounds();
+      // Without bounds, a style switch can still retry the initial fit.
       if (pendingTilesetFit && bounds) fitToBounds(bounds);
-      pendingTilesetFit = false;
       stopTilesetWatch();
     }
     tilesetWatch = {
@@ -1327,8 +1337,9 @@ ${MAP_APP_TOOLS_JS}
       onError: function(e) {
         if (!e || e.tile || !pending[e.sourceId]) return;
         var status = e.error && e.error.status;
-        showError("Couldn't load tileset " + name(e.sourceId) + ': ' +
-          ((e.error && e.error.message) || 'unknown error') +
+        var message = e.error && e.error.message;
+        if (!message) message = status ? 'HTTP ' + status : 'unknown error';
+        showError("Couldn't load tileset " + name(e.sourceId) + ': ' + message +
           (status === 401 || status === 403 || status === 404
             ? '. It must be published, and a private tileset only shows on a map using a token of its own account.'
             : ''), 'tileset');

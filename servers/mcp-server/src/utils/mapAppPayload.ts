@@ -35,7 +35,7 @@ export type FeatureCollection = {
 };
 
 interface MapAppLayerBase {
-  /** Unique within the payload; the layer id, and an inline layer's source id. */
+  /** Unique layer ID within the payload. Layers from one tileset share a source. */
   id: string;
   type: 'fill' | 'line' | 'circle' | 'symbol';
   /** Mapbox Style spec paint object, passed through to addLayer. */
@@ -201,7 +201,7 @@ export interface MapAppPayload {
   markers?: MapAppMarker[];
   /** Bottom-left legend rows (color swatch + label). */
   legend?: MapAppLegendEntry[];
-  /** Optional initial camera; otherwise auto-fits to the union of all data. */
+  /** The initial view defaults to GeoJSON and marker bounds, then tileset bounds if needed. */
   camera?: MapAppCamera;
   /** Optional fetch-on-render hook for large geometries. */
   defer?: MapAppDeferredLayer;
@@ -341,8 +341,7 @@ export const MapAppPayloadSchema = z.object({
 
 /**
  * Decode a Mapbox polyline string (precision 5 by default) to a GeoJSON
- * LineString. Used tool-side so the iframe never has to do this — the
- * generic renderer only ever sees GeoJSON.
+ * LineString.
  *
  * Returns null if the decoded coordinates fall outside lng/lat bounds,
  * which can happen if the precision is wrong (the Directions API can emit

@@ -5,8 +5,8 @@ import { z } from 'zod';
 
 /**
  * Input schema for `render_map_tool` — a `MapAppPayload` describing what to
- * draw. The LLM either passes through the `mapboxRender` field returned by any
- * Mapbox geo tool, or composes a payload from raw GeoJSON.
+ * draw. A call can combine payload refs, inline GeoJSON, published vector
+ * tileset layers and markers.
  *
  * Mirrors the runtime `MapAppPayload` type (src/utils/mapAppPayload.ts) but
  * declared as a Zod schema for input validation. The two MUST stay in sync.
@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 const layerSchema = z
   .object({
-    id: z.string().describe('Unique layer/source id within the payload'),
+    id: z.string().min(1).describe('Unique layer ID within the payload'),
     type: z
       .enum(['fill', 'line', 'circle', 'symbol'])
       .describe('Mapbox GL layer type'),
@@ -33,7 +33,8 @@ const layerSchema = z
       ),
     sourceLayer: z
       .string()
-      .regex(/^[a-zA-Z0-9_-]{1,64}$/)
+      .min(1)
+      .max(64)
       .optional()
       .describe(
         'Layer name in the published tileset. If get_tileset_tool is available, use its recipe to look up names only when unpublished_changes is false.'
@@ -182,11 +183,8 @@ const baseMapConfigSchema = z
 
 export const RenderMapInputSchema = z.object({
   /**
-   * Preferred way to pass data from another Mapbox tool. Every geo tool
-   * stashes its map payload server-side and returns a short ref in
-   * `structuredContent.mapboxRender.ref` — pass that ref (or several, to merge
-   * multiple datasets onto one map) here. Avoids streaming thousands of
-   * coordinate pairs back through the model.
+   * Pass through any `structuredContent.mapboxRender.ref` values unchanged
+   * so the model can combine results without copying their coordinates.
    */
   payload_refs: z
     .array(z.string())
@@ -219,7 +217,7 @@ export const RenderMapInputSchema = z.object({
   camera: cameraSchema
     .optional()
     .describe(
-      'Initial camera position. If omitted, the map auto-fits to the union of all data.'
+      'Initial camera position. By default the map fits inline GeoJSON and markers, falling back to tileset bounds when neither sets the view.'
     ),
   baseMapConfig: baseMapConfigSchema.optional(),
   baseStyle: z

@@ -1,6 +1,6 @@
 # `render_map_tool`: the Mapbox map visualization primitive
 
-`render_map_tool` displays a live, interactive Mapbox GL JS map inside any MCP client that supports **MCP Apps**. It is the single visualization primitive for this server — every other Mapbox tool that produces geospatial output hands its result to this one tool to actually draw it, and **you can call it directly with your own data too**, without any other Mapbox tool involved at all.
+`render_map_tool` displays a live, interactive Mapbox GL JS map inside MCP clients that support **MCP Apps**. You can draw GeoJSON, markers and published vector tilesets, and combine them with results from other Mapbox tools.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@
 | Mode           | When to use it                                                                                     | What you pass                                                                                       |
 | -------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | **Chained**    | Visualizing a result from another Mapbox tool in this server (directions, isochrone, search, etc.) | `payload_refs`: one or more reference strings from that tool's `structuredContent.mapboxRender.ref` |
-| **Standalone** | Visualizing your own GeoJSON — data from your own database, a third-party API, a file, anything    | `layers` / `markers` / `legend` / `camera`, composed directly from your data                        |
+| **Standalone** | Visualizing your own GeoJSON, markers or published vector tilesets                                 | `layers` / `markers` / `legend` / `camera`, composed directly from your data                        |
 
 Both modes use the exact same tool, and can be combined in one call (e.g. inline markers layered on top of a chained route). Nothing about the standalone path is a fallback or a lesser-supported mode — it's the same code path other Mapbox tools use internally.
 
@@ -83,11 +83,27 @@ No `payload_refs`, no dependency on `directions_tool`/`isochrone_tool`/etc. — 
 
 **As a natural-language prompt**, this looks like: _"Using the Mapbox map render tool, show a fill polygon over these four coordinates: [...], with a red pin at [...] labeled 'Warehouse'."_ An LLM with access to this tool can compose the JSON payload itself from a plain-language description of your data — you don't need to hand it pre-built GeoJSON if the model already has (or can derive) the coordinates.
 
-Multiple layers and markers in one call are merged onto the same map and the camera auto-fits to the union of everything drawn, unless you provide an explicit `camera`.
+To draw a published vector tileset, set `tileset` to its ID and `sourceLayer` to a layer in the published version. Omit `data`. This example shows only the oaks in a tree inventory.
+
+```json
+{
+  "layers": [
+    {
+      "id": "oaks",
+      "type": "circle",
+      "tileset": "penny.trees",
+      "sourceLayer": "trees",
+      "filter": ["==", ["get", "kind"], "oak"]
+    }
+  ]
+}
+```
+
+By default, the map fits the inline GeoJSON and markers. If neither provides bounds, the map fits the tilesets when their metadata loads. Set `camera.bounds` or `camera.center` to choose the initial view yourself.
 
 ## Chained usage: rendering another tool's result
 
-When another tool in this server returns geospatial data, its `structuredContent` includes a `mapboxRender.ref` field:
+Tools such as `directions_tool` include a `mapboxRender.ref` in `structuredContent`.
 
 ```json
 {
@@ -115,7 +131,7 @@ Pass multiple refs to merge several tool results onto one map — for example, a
 }
 ```
 
-When someone wants to see a result on a map, the LLM passes the `mapboxRender.ref` from each relevant tool result to `render_map_tool`. Each tool result includes the exact call shape, so the ref is passed unchanged.
+Pass each `mapboxRender.ref` unchanged in `payload_refs`. You can include inline layers and markers in the same call.
 
 ## Payload reference
 
@@ -128,20 +144,23 @@ All fields are optional; provide whichever combination fits what you're drawing.
 | `layers`        | array                                | Inline GL JS layers — see below.                                                               |
 | `markers`       | array                                | Inline point markers — see below.                                                              |
 | `legend`        | array                                | Inline legend rows — see below.                                                                |
-| `camera`        | object                               | Initial camera position. If omitted, the map auto-fits to everything drawn.                    |
+| `camera`        | object                               | Initial view. Defaults to GeoJSON and marker bounds, then tileset bounds if needed.            |
 | `baseMapConfig` | object                               | Restyles the Standard base map itself (colors, theme, lighting, label visibility) — see below. |
 | `baseStyle`     | `"standard" \| "standard-satellite"` | Which Mapbox-owned base style to load; defaults to `"standard"` — see below.                   |
 
-**`layers[]`** — one entry per Mapbox GL JS source+layer pair:
+**`layers[]`** — one entry per style layer. Layers from the same tileset share a vector source.
 
-| Field    | Type                                       | Description                                                                                                                                                                                                                                                                                                                                                                                                      |
-| -------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`     | `string`                                   | Unique id within the payload (used as both source id and layer id).                                                                                                                                                                                                                                                                                                                                              |
-| `type`   | `"fill" \| "line" \| "circle" \| "symbol"` | Mapbox GL layer type.                                                                                                                                                                                                                                                                                                                                                                                            |
-| `data`   | GeoJSON `Feature` or `FeatureCollection`   | Geometry must be `Point`, `LineString`, `Polygon`, or `MultiPolygon`. Coordinates are `[longitude, latitude]`.                                                                                                                                                                                                                                                                                                   |
-| `paint`  | object                                     | [Mapbox Style Spec](https://docs.mapbox.com/style-spec/reference/layers/) paint object, passed through to `addLayer` as-is (e.g. `{ "line-color": "#3b82f6", "line-width": 5 }`).                                                                                                                                                                                                                                |
-| `layout` | object                                     | Style Spec layout object (e.g. `{ "line-join": "round", "line-cap": "round" }`).                                                                                                                                                                                                                                                                                                                                 |
-| `slot`   | `"bottom" \| "middle" \| "top"`            | Placement relative to the base map's own layers. `"bottom"`: below all basemap layers. `"middle"`: above land/water but below roads, buildings, and labels — the usual choice for data-viz layers (isochrones, choropleths). `"top"`: above all basemap layers except labels — the usual choice for routes and highlighted features. Omit to render above everything, including labels (prior default behavior). |
+| Field         | Type                                       | Description                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | `string`                                   | Nonempty layer ID, unique within the payload.                                                                                                                                                                                                                                                                                                                                                                    |
+| `type`        | `"fill" \| "line" \| "circle" \| "symbol"` | Mapbox GL layer type.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `data`        | GeoJSON `Feature` or `FeatureCollection`   | Inline geometry with `[longitude, latitude]` coordinates. Supports `Point`, `LineString`, `Polygon` and `MultiPolygon`. Omit for tileset layers.                                                                                                                                                                                                                                                                 |
+| `tileset`     | `string`                                   | Published vector tileset ID in `account.id` form. Supply either `data` or `tileset` for each layer.                                                                                                                                                                                                                                                                                                              |
+| `sourceLayer` | `string`                                   | Required with `tileset`. Use the layer name in the published version. The working recipe may contain unpublished changes.                                                                                                                                                                                                                                                                                        |
+| `filter`      | array                                      | Optional [Mapbox Style Spec filter](https://docs.mapbox.com/style-spec/reference/layers/#filter) that selects which features to draw.                                                                                                                                                                                                                                                                            |
+| `paint`       | object                                     | [Mapbox Style Spec](https://docs.mapbox.com/style-spec/reference/layers/) paint object, passed through to `addLayer` as-is (e.g. `{ "line-color": "#3b82f6", "line-width": 5 }`).                                                                                                                                                                                                                                |
+| `layout`      | object                                     | Style Spec layout object (e.g. `{ "line-join": "round", "line-cap": "round" }`).                                                                                                                                                                                                                                                                                                                                 |
+| `slot`        | `"bottom" \| "middle" \| "top"`            | Placement relative to the base map's own layers. `"bottom"`: below all basemap layers. `"middle"`: above land/water but below roads, buildings, and labels — the usual choice for data-viz layers (isochrones, choropleths). `"top"`: above all basemap layers except labels — the usual choice for routes and highlighted features. Omit to render above everything, including labels (prior default behavior). |
 
 **`markers[]`** — one entry per point marker:
 
@@ -208,8 +227,8 @@ In a client without MCP Apps support, `render_map_tool`'s text/JSON output (the 
 
 ## Notes for third-party integrators
 
-- **You don't need any other Mapbox tool.** `render_map_tool` accepts arbitrary standalone GeoJSON through `layers`/`markers`. Nothing about `payload_refs` is required.
-- **You don't need a Mapbox access token to reason about the payload shape** — token handling for rendering (fetching map tiles) happens entirely inside the host's iframe, using this server's own public-token resolution. Your `layers`/`markers` are plain GeoJSON/CSS values with no credentials embedded.
+- **You can use `render_map_tool` on its own.** Pass GeoJSON, markers or published vector tileset layers directly without `payload_refs`.
+- **The map uses a public token** resolved by the server. For a private tileset, the token must belong to the account that owns it. Keep credentials out of the payload.
 - **Geometry size**: very large inline payloads (tens of thousands of coordinates) are still passed through the model as tool arguments in standalone mode, unlike the internal `payload_refs` optimization other tools use. For most use cases (a handful of markers, a modest polygon or route) this is a non-issue; if you're regularly rendering very large geometries, consider simplifying them first (see `simplify_tool`) before passing them to `render_map_tool`.
 - **Multiple calls**: each call to `render_map_tool` performs a fresh render — it does not accumulate state across calls. Merge everything you want on one map into a single call's `layers`/`markers`/`payload_refs`.
 

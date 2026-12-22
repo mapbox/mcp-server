@@ -1179,6 +1179,7 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
 
   it('draws tileset layers from one vector source', () => {
     const sandbox = loadScriptSandbox();
+    const addSource = vi.spyOn(sandbox.map, 'addSource');
     sendPayload(sandbox, {
       layers: [
         {
@@ -1193,7 +1194,7 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
       type: 'vector',
       url: 'mapbox://penny.trees'
     });
-    expect(Object.keys(sandbox.styleSources)).toEqual(['tileset:penny.trees']);
+    expect(addSource).toHaveBeenCalledTimes(1);
     expect(sandbox.styleLayers.oaks).toMatchObject({
       source: 'tileset:penny.trees',
       'source-layer': 'trees',
@@ -1295,13 +1296,38 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     expect(sandbox.errorEl?.textContent).toContain('has no layer tree');
   });
 
+  it.each([
+    'resize',
+    'orientationchange',
+    'fullscreenchange',
+    'webkitfullscreenchange'
+  ])('keeps a scheduled GeoJSON fit on %s', (type) => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [routeLayer] });
+    sandbox.fireMapEvent('movestart', { originalEvent: { type } });
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('keeps the initial tileset fit when the map resizes before metadata arrives', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.fireMapEvent('movestart', { originalEvent: { type: 'resize' } });
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
   it('cancels a scheduled tileset fit when the user pans', () => {
     vi.useFakeTimers();
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
     sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
     sandbox.fireMapEvent('sourcedata', metadata);
-    sandbox.fireMapEvent('movestart', { originalEvent: {} });
+    sandbox.fireMapEvent('movestart', { originalEvent: { type: 'mousemove' } });
     vi.advanceTimersByTime(80);
     expect(sandbox.fitBoundsCalls).toHaveLength(0);
   });
@@ -1335,17 +1361,50 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     );
   });
 
-  it("shows an error when a tileset can't be loaded", () => {
+  it('shows an error when GL JS rejects a layer, and still draws the others', () => {
     const sandbox = loadScriptSandbox();
-    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
-
-    sandbox.fireMapEvent('error', {
-      sourceId: 'tileset:penny.trees',
-      error: { message: 'Not Found' }
+    const addLayer = sandbox.map.addLayer;
+    // GL JS fires an error event and skips a layer that fails validation.
+    sandbox.map.addLayer = (layer) => {
+      if (layer.id !== 'oaks') addLayer(layer);
+    };
+    sendPayload(sandbox, {
+      layers: [
+        { ...treesLayer('oaks', 'trees'), filter: ['=', 'kind', 'oak'] },
+        treesLayer('parks', 'parks')
+      ]
     });
 
     expect(sandbox.errorEl?.textContent).toBe(
-      "Couldn't load tileset penny.trees: Not Found"
+      'Could not draw layer oaks. Check its filter and style.'
+    );
+    expect(sandbox.styleLayers.parks).toBeDefined();
+  });
+
+  it('shows an error when a layer is rejected after a Satellite switch', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    expect(sandbox.errorEl?.textContent ?? '').toBe('');
+
+    sandbox.map.addLayer = () => {};
+    buttons(sandbox).satellite.__fireClick();
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      'Could not draw layer oaks. Check its filter and style.'
+    );
+  });
+
+  it.each([
+    [{ message: 'Not Found' }, 'Not Found'],
+    [{ message: '', status: 503 }, 'HTTP 503']
+  ])('shows the reason for a tileset load failure with %j', (error, reason) => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    sandbox.fireMapEvent('error', { sourceId: metadata.sourceId, error });
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      `Couldn't load tileset penny.trees: ${reason}`
     );
   });
 
@@ -1363,6 +1422,23 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     await new Promise((resolve) => setTimeout(resolve, 80));
 
     expect(sandbox.errorEl?.textContent ?? '').toBe('');
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('fits to the tileset when Satellite retries a failed initial load', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.fireMapEvent('error', {
+      sourceId: metadata.sourceId,
+      error: { message: 'Service Unavailable' }
+    });
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(sandbox.errorEl?.textContent).toBe('');
     expect(sandbox.fitBoundsCalls).toHaveLength(1);
   });
 
@@ -1562,7 +1638,7 @@ describe('mapAppHtml directions self-fetch', () => {
   it('fetches and draws the route itself from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -1819,7 +1895,7 @@ describe('mapAppHtml isochrone self-fetch', () => {
   it('fetches and draws contours itself from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -1925,7 +2001,7 @@ describe('mapAppHtml map matching self-fetch', () => {
   it('fetches and draws the raw + matched trace itself from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -2068,7 +2144,7 @@ describe('mapAppHtml search self-fetch', () => {
   it('fetches and draws numbered POI markers + search-center pin from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -3020,7 +3096,7 @@ describe('mapAppHtml category search self-fetch', () => {
   it('fetches and draws numbered POI markers from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -3136,7 +3212,7 @@ describe('mapAppHtml optimization self-fetch', () => {
   it('fetches and draws the trip line + numbered visit markers from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
