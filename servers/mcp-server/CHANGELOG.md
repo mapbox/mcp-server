@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.20.1 - 2026-12-22
+
 ### Bug Fixes
 
 - **`elevation_tool` tells a refused account apart from a busy one (#376).** After #370, hosted `elevation_tool` still failed 719 of 1,560 calls from Dec 15 to 21, all `429 Too Many Requests`. Split by account, though: 203 accounts failed every call and 59 never failed. One account made 240 calls in a minute without a single 429, while a failing account was refused its first single tile. So the 429s come from the account, not from burst size, and #370's pause and coarser-zoom retry only added a second before the same error. The error now carries the response's `x-rate-limit-limit` and `x-rate-limit-reset` and its body message (tokens masked), so the logs show which limit refused it. When the limit is 0 or the window ends more than 2 s out, the tool doesn't retry. It also tells the model not to call again, since failing users made 20 to 30 calls in a row. `ground_location_tool` no longer hides terrain failures: `include: ["elevation"]` now returns `elevation_error` and an "Elevation: unavailable (…)" line instead of leaving elevation out without a word.
