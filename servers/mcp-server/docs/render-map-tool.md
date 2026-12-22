@@ -238,9 +238,18 @@ In a client without MCP Apps support, `render_map_tool`'s text/JSON output (the 
 
 Check that your client supports MCP Apps (see [Compatible clients](#compatible-clients)). Clients without support still receive the resolved payload as a tool result, just not the rendered panel.
 
-### "My inline layer isn't drawing anything"
+### "My layer isn't drawing anything"
 
-Confirm `data` is a valid GeoJSON `Feature` or `FeatureCollection` with `Point`, `LineString`, `Polygon`, or `MultiPolygon` geometry, and that `type` (`fill`/`line`/`circle`/`symbol`) matches the geometry — for example, a `Polygon` needs `type: "fill"` or `"line"`, not `"symbol"`.
+For a GeoJSON layer, confirm `data` is a valid GeoJSON `Feature` or `FeatureCollection` with `Point`, `LineString`, `Polygon`, or `MultiPolygon` geometry, and that `type` (`fill`/`line`/`circle`/`symbol`) matches the geometry — for example, a `Polygon` needs `type: "fill"` or `"line"`, not `"symbol"`.
+
+For a tileset layer, check that:
+
+- The tileset is a vector tileset and has been published.
+- A private tileset belongs to the same account as the map's public token.
+- `sourceLayer` matches a layer name in the published version.
+- The map is zoomed in to at least the tileset's minimum zoom.
+
+For either kind, check that `filter`, `paint` and `layout` are valid. The map shows an error if it rejects the layer.
 
 ### "I want a guaranteed image even in clients without MCP Apps support"
 

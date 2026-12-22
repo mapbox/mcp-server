@@ -295,6 +295,7 @@ function loadScriptSandbox(options?: {
       }
     }
   };
+  const consoleError = vi.fn();
   const sandbox: Record<string, unknown> = {
     window: {
       addEventListener: (event: string, cb: typeof messageListener) => {
@@ -349,7 +350,7 @@ function loadScriptSandbox(options?: {
         resizeCallbacks.push({ target, cb: this.cb });
       }
     },
-    console,
+    console: { ...console, error: consoleError },
     setTimeout,
     clearTimeout,
     URLSearchParams,
@@ -464,6 +465,7 @@ function loadScriptSandbox(options?: {
     selectPlace: (sandbox.window as { __selectPlace?: (id: string) => void })
       .__selectPlace as (id: string) => void,
     map: fakeMapInstance,
+    consoleError,
     marker: fakeMarkerInstance,
     mapConstructorCalls,
     markerConstructorCalls,
@@ -1361,37 +1363,83 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     );
   });
 
-  it('shows an error when GL JS rejects a layer, and still draws the others', () => {
+  it('fits a shared tileset if any requested source layer exists', () => {
+    vi.useFakeTimers();
     const sandbox = loadScriptSandbox();
-    const addLayer = sandbox.map.addLayer;
-    // GL JS fires an error event and skips a layer that fails validation.
-    sandbox.map.addLayer = (layer) => {
-      if (layer.id !== 'oaks') addLayer(layer);
-    };
+    const fit = vi.spyOn(sandbox.map, 'fitBounds');
     sendPayload(sandbox, {
       layers: [
-        { ...treesLayer('oaks', 'trees'), filter: ['=', 'kind', 'oak'] },
+        treesLayer('oaks', 'trees'),
+        treesLayer('parks', 'missing'),
+        { ...treesLayer('roads', 'wrong'), tileset: 'penny.roads' }
+      ]
+    });
+    sandbox.styleSources[metadata.sourceId].vectorLayerIds = ['trees'];
+    sandbox.styleSources[metadata.sourceId].bounds = [-77, 38, -76, 39];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    const roads = 'tileset:penny.roads';
+    sandbox.styleSources[roads].vectorLayerIds = ['main'];
+    sandbox.styleSources[roads].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', { ...metadata, sourceId: roads });
+    vi.advanceTimersByTime(80);
+
+    expect(fit).toHaveBeenCalledExactlyOnceWith(
+      [
+        [-77, 38],
+        [-76, 39]
+      ],
+      expect.anything()
+    );
+    expect(sandbox.errorEl?.textContent).toContain('has no layer wrong');
+  });
+
+  it.each([
+    ['GeoJSON', routeLayer],
+    ['tileset', { ...treesLayer('roads', 'main'), tileset: 'penny.roads' }]
+  ])('reports rejected %s and fits the remaining layer', (_, rejected) => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    const fit = vi.spyOn(sandbox.map, 'fitBounds');
+    // GL JS skips the first layer when its filter fails validation.
+    vi.spyOn(sandbox.map, 'addLayer').mockImplementationOnce(() => {});
+    sendPayload(sandbox, {
+      layers: [
+        { ...rejected, filter: ['=', 'kind', 'road'] },
         treesLayer('parks', 'parks')
       ]
     });
+    sandbox.styleSources[metadata.sourceId].bounds = [-77, 38, -76, 39];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
 
     expect(sandbox.errorEl?.textContent).toBe(
-      'Could not draw layer oaks. Check its filter and style.'
+      `Could not draw layer ${rejected.id}. Check its filter and style.`
     );
     expect(sandbox.styleLayers.parks).toBeDefined();
+    expect(fit).toHaveBeenCalledExactlyOnceWith(
+      [
+        [-77, 38],
+        [-76, 39]
+      ],
+      expect.anything()
+    );
   });
 
-  it('shows an error when a layer is rejected after a Satellite switch', () => {
+  it('clears a rejected layer error when a later Satellite switch succeeds', () => {
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
     expect(sandbox.errorEl?.textContent ?? '').toBe('');
 
-    sandbox.map.addLayer = () => {};
+    vi.spyOn(sandbox.map, 'addLayer').mockImplementationOnce(() => {});
     buttons(sandbox).satellite.__fireClick();
 
     expect(sandbox.errorEl?.textContent).toBe(
       'Could not draw layer oaks. Check its filter and style.'
     );
+
+    buttons(sandbox).satellite.__fireClick();
+    expect(sandbox.styleLayers.oaks).toBeDefined();
+    expect(sandbox.errorEl?.textContent).toBe('');
   });
 
   it.each([
@@ -1408,19 +1456,28 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     );
   });
 
-  it("ignores a single tile's error, and still fits once the TileJSON is read", async () => {
+  it('logs unrelated and single-tile errors without interrupting the fit', () => {
+    vi.useFakeTimers();
     const sandbox = loadScriptSandbox();
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
     sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
 
+    const trafficError = new Error('Traffic unavailable');
+    const tileError = new Error('Not Found');
+    sandbox.fireMapEvent('error', {
+      sourceId: 'mapbox-live-traffic',
+      error: trafficError
+    });
     sandbox.fireMapEvent('error', {
       sourceId: 'tileset:penny.trees',
       tile: { tileID: {} },
-      error: { message: 'Not Found' }
+      error: tileError
     });
     sandbox.fireMapEvent('sourcedata', metadata);
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    vi.advanceTimersByTime(80);
 
+    expect(sandbox.consoleError).toHaveBeenCalledWith(trafficError);
+    expect(sandbox.consoleError).toHaveBeenCalledWith(tileError);
     expect(sandbox.errorEl?.textContent ?? '').toBe('');
     expect(sandbox.fitBoundsCalls).toHaveLength(1);
   });

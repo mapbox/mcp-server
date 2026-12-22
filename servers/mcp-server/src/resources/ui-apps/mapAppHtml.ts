@@ -268,13 +268,10 @@ ${initialDataScript}
   var currentDisplayMode = 'inline';
 
   // Tracks what we've added so re-renders can tear down cleanly.
-  var trackedLayerIds = [];
   var trackedSourceIds = [];
   var trackedMarkers = [];
-  // The layers drawn so far. setStyle() drops every source and layer we
-  // added (DOM markers survive it), so a style switch from the Satellite
-  // button puts these back (see restoreOverlays).
-  var drawnLayers = [];
+  // Keep the requested overlays so Satellite can retry even a rejected layer.
+  var overlayLayers = [];
   var tilesetWatch = null;
   // Satellite replaces the listeners. A pan during the switch must still
   // cancel the initial fit.
@@ -697,17 +694,16 @@ ${MAP_APP_TOOLS_JS}
     cancelPendingFit();
     stopTilesetWatch();
     clearError();
-    trackedLayerIds.forEach(function(id) {
-      if (map.getLayer(id)) map.removeLayer(id);
+    overlayLayers.forEach(function(layer) {
+      if (map.getLayer(layer.id)) map.removeLayer(layer.id);
     });
     trackedSourceIds.forEach(function(id) {
       if (map.getSource(id)) map.removeSource(id);
     });
     trackedMarkers.forEach(function(m) { m.remove(); });
-    trackedLayerIds = [];
     trackedSourceIds = [];
     trackedMarkers = [];
-    drawnLayers = [];
+    overlayLayers = [];
     // A render without baseMapConfig must not bring back the last one (say,
     // night mode) when the Satellite button switches style.
     currentBaseMapConfig = null;
@@ -862,22 +858,19 @@ ${MAP_APP_TOOLS_JS}
     return layer.id.startsWith(TILESET_SOURCE) ? TILESET_SOURCE + layer.id : layer.id;
   }
 
-  function addSourceOf(layer) {
-    var id = sourceIdOf(layer);
-    if (map.getSource(id)) return;
-    map.addSource(id, layer.tileset
-      ? { type: 'vector', url: 'mapbox://' + layer.tileset }
-      : { type: 'geojson', data: layer.data });
-    if (trackedSourceIds.indexOf(id) < 0) trackedSourceIds.push(id);
-  }
-
   function drawLayer(layer) {
-    addSourceOf(layer);
+    var sourceId = sourceIdOf(layer);
+    if (!map.getSource(sourceId)) {
+      map.addSource(sourceId, layer.tileset
+        ? { type: 'vector', url: 'mapbox://' + layer.tileset }
+        : { type: 'geojson', data: layer.data });
+      if (trackedSourceIds.indexOf(sourceId) < 0) trackedSourceIds.push(sourceId);
+    }
     map.addLayer(layerDefinition(layer));
     // GL JS skips an invalid layer without throwing.
-    if (!map.getLayer(layer.id)) {
-      showError('Could not draw layer ' + layer.id + '. Check its filter and style.');
-    }
+    if (map.getLayer(layer.id)) return true;
+    showError('Could not draw layer ' + layer.id + '. Check its filter and style.', 'overlay');
+    return false;
   }
 
   // Shared by render() (full rebuild) and mergeAdditionalPayload() (adds
@@ -885,9 +878,8 @@ ${MAP_APP_TOOLS_JS}
   // after the initial render).
   function addOneLayer(layer, bbox) {
     if (!layer || !layer.id || !(layer.data || layer.tileset)) return;
-    drawLayer(layer);
-    trackedLayerIds.push(layer.id);
-    drawnLayers.push(layer);
+    overlayLayers.push(layer);
+    if (!drawLayer(layer)) return;
 
     var feature = layer.data;
     if (!feature) return;
@@ -976,13 +968,13 @@ ${MAP_APP_TOOLS_JS}
 
   // Restore the overlays and resume any initial fit still waiting for TileJSON.
   function restoreOverlays() {
-    if (errorSource === 'tileset') clearError();
+    if (errorSource === 'overlay') clearError();
     applyBaseMapConfig(currentBaseMapConfig);
-    drawnLayers.forEach(function(layer) {
+    overlayLayers.forEach(function(layer) {
       if (!map.getLayer(layer.id)) drawLayer(layer);
     });
     stopTilesetWatch();
-    watchTilesets(drawnLayers);
+    watchTilesets();
     if (trafficOn) addTrafficLayer();
   }
 
@@ -1281,8 +1273,8 @@ ${MAP_APP_TOOLS_JS}
   }
 
   // Self-fetch layers use fixed ids, so two refs of the same kind in one
-  // render (search results for SFO and for Palo Alto) would both add
-  // "selffetch-search-results" and the second addSource() throws.
+  // render (search results for SFO and for Palo Alto) would both use
+  // "selffetch-search-results" and the second one's data would be dropped.
   function unusedLayerId(id) {
     if (!map.getSource(id) && !map.getLayer(id)) return id;
     var n = 2;
@@ -1299,10 +1291,10 @@ ${MAP_APP_TOOLS_JS}
 
   // GL JS reads TileJSON after the tool returns. Report load failures and
   // missing layers to the user on the map as the metadata arrives.
-  function watchTilesets(layers) {
+  function watchTilesets() {
     var pending = {};
-    layers.forEach(function(layer) {
-      if (!layer || !layer.tileset) return;
+    overlayLayers.forEach(function(layer) {
+      if (!layer.tileset || !map.getLayer(layer.id)) return;
       var id = sourceIdOf(layer);
       pending[id] = pending[id] || [];
       if (pending[id].indexOf(layer.sourceLayer) < 0) pending[id].push(layer.sourceLayer);
@@ -1327,22 +1319,27 @@ ${MAP_APP_TOOLS_JS}
         var missing = wanted.filter(function(l) { return known && known.indexOf(l) < 0; });
         if (missing.length > 0) {
           showError(name(e.sourceId) + ' has no layer ' + missing.join(', ') + '. ' +
-            (known.length > 0 ? 'Its layers: ' + known.join(', ') + '.' : 'It has no layers; is it published?'), 'tileset');
+            (known.length > 0 ? 'Its layers: ' + known.join(', ') + '.' : 'It has no layers; is it published?'), 'overlay');
         }
-        var b = source.bounds;
-        if (Array.isArray(b) && b.length >= 4) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
+        if (missing.length < wanted.length) {
+          var b = source.bounds;
+          if (Array.isArray(b) && b.length >= 4) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
+        }
         settle(e.sourceId);
       },
-      // A single tile's failure also arrives here, carrying the tile; only the TileJSON failing means the tileset can't be drawn.
       onError: function(e) {
-        if (!e || e.tile || !pending[e.sourceId]) return;
+        // GL JS leaves console logging to us while this listener is attached.
+        if (!e || e.tile || !pending[e.sourceId]) {
+          if (e && e.error) console.error(e.error);
+          return;
+        }
         var status = e.error && e.error.status;
         var message = e.error && e.error.message;
         if (!message) message = status ? 'HTTP ' + status : 'unknown error';
         showError("Couldn't load tileset " + name(e.sourceId) + ': ' + message +
           (status === 401 || status === 403 || status === 404
             ? '. It must be published, and a private tileset only shows on a map using a token of its own account.'
-            : ''), 'tileset');
+            : ''), 'overlay');
         settle(e.sourceId);
       }
     };
@@ -1420,7 +1417,7 @@ ${MAP_APP_TOOLS_JS}
     loadingEl.style.display = 'none';
     requestSizeToFit();
 
-    watchTilesets(layers);
+    watchTilesets();
     // Camera: explicit camera takes precedence; otherwise auto-fit.
     var camera = payload.camera || {};
     if (camera.bounds) {
@@ -1437,7 +1434,7 @@ ${MAP_APP_TOOLS_JS}
     } else {
       var bounds = bbox.bounds();
       if (bounds) fitToBounds(bounds);
-      else if (tilesetWatch) pendingTilesetFit = true;
+      else if (overlayLayers.some(function(layer) { return layer.tileset; })) pendingTilesetFit = true;
     }
 
     // Deferred large-geometry fetch.
@@ -1447,7 +1444,7 @@ ${MAP_APP_TOOLS_JS}
         function(rr) {
           var data = readResourceJson(rr);
           if (!data) return;
-          drawnLayers.forEach(function(layer) {
+          overlayLayers.forEach(function(layer) {
             if (layer.id !== payload.defer.layerId || layer.tileset) return;
             var src = map.getSource(sourceIdOf(layer));
             if (src && typeof src.setData === 'function') src.setData(data);
