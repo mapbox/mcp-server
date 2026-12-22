@@ -6,12 +6,12 @@ import { MapboxApiBasedTool } from '../MapboxApiBasedTool.js';
 import type { HttpRequest } from '../../utils/types.js';
 import {
   NO_ACCOUNT,
-  datasourcesUrl,
   errorResult,
   errorText,
   failure,
-  hasData
-} from '../shared/datasources.js';
+  nextStart
+} from '../shared/apiResults.js';
+import { datasourcesUrl, hasData } from '../shared/datasources.js';
 import {
   ListDatasourcesInputSchema,
   type ListDatasourcesInput
@@ -29,17 +29,6 @@ interface DatasourceDetail {
 
 // Each datasource's name takes its own request; a page can hold 25.
 const CONCURRENCY = 5;
-
-/**
- * The `start` cursor of a `Link: <...>; rel="next"` header. The link also
- * carries the access token, so only the cursor is passed on.
- */
-export function nextStart(link: string | null): string | undefined {
-  const next = link?.match(/<([^>]+)>\s*;\s*rel="next"/);
-  return next
-    ? (new URL(next[1]).searchParams.get('start') ?? undefined)
-    : undefined;
-}
 
 export class ListDatasourcesTool extends MapboxApiBasedTool<
   typeof ListDatasourcesInputSchema,
