@@ -2,7 +2,7 @@
 
 ### Bug Fixes
 
-- **`elevation_tool` treats a terrain tile limit of -1 as no access (#PR).** With #376's headers in the hosted logs, every 0.20.1 refusal so far reads `[limit -1, resets <a minute later>]`, not the 0 #376 looked for. So the error told the model elevation was unavailable "until" the reset, and calling again a minute later fails the same way. A limit below 1 now gets the "this account isn't allowed any terrain tile requests, don't retry" error, and the coarser retry stays skipped.
+- **`elevation_tool` treats a terrain tile limit of -1 as no access (#379).** With #376's headers in the hosted logs, every 0.20.1 refusal so far reads `[limit -1, resets <a minute later>]`, not the 0 #376 looked for. So the error told the model elevation was unavailable "until" the reset, and calling again a minute later fails the same way. A limit below 1 now gets the "this account isn't allowed any terrain tile requests, don't retry" error, and the coarser retry stays skipped.
 
 ## 0.20.1 - 2026-12-22
 
