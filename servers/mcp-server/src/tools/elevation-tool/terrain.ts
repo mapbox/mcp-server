@@ -9,7 +9,10 @@ export const MAX_ZOOM = 14;
 const MIN_ZOOM = 5;
 /** Most tiles one call may fetch; the zoom drops until the path fits. */
 export const MAX_TILES = 48;
-const TILE_FETCH_CONCURRENCY = 8;
+// Terrain tiles answer bursts with 429s, so fetch a few at a time.
+const TILE_FETCH_CONCURRENCY = 4;
+/** Pause before the one retry at a coarser zoom after a 429. */
+export const RATE_LIMIT_RETRY_DELAY_MS = 1000;
 const EARTH_RADIUS_M = 6371008.8;
 /** Swings smaller than this don't count toward climb or descent. */
 export const CLIMB_THRESHOLD_M = 2;
@@ -143,35 +146,63 @@ function heightInTile(tile: Tile, fx: number, fy: number): number {
   return top * (1 - ty) + bottom * ty;
 }
 
+export type TerrainOptions = {
+  httpRequest: HttpRequest;
+  accessToken: string;
+  apiEndpoint: string;
+  /** For tests; defaults to setTimeout. */
+  sleep?: (ms: number) => Promise<void>;
+};
+
+/** The distinct tiles `points` fall in at `zoom`. */
+function tileKeys(points: LngLat[], zoom: number): string[] {
+  return [...new Set(points.map((p) => tileKey(p, zoom)))];
+}
+
 /**
  * Elevation in meters at each point, read from Mapbox's terrain DEM tiles
  * at `zoom`. Each tile is fetched once per call. Throws if a tile can't be
- * fetched or decoded, with the HTTP status when there is one.
+ * fetched or decoded, with the HTTP status when there is one, and fetches no
+ * further tiles once one has failed.
  */
 export async function elevationsAt(
   points: LngLat[],
   zoom: number,
-  options: {
-    httpRequest: HttpRequest;
-    accessToken: string;
-    apiEndpoint: string;
-  }
+  options: TerrainOptions
 ): Promise<number[]> {
-  const keys = [...new Set(points.map((p) => tileKey(p, zoom)))];
+  const keys = tileKeys(points, zoom);
   const tiles = new Map<string, Tile>();
   let index = 0;
+  let failed = false;
   const worker = async () => {
-    while (index < keys.length) {
+    while (!failed && index < keys.length) {
       const key = keys[index++];
       const url = new URL(
         `${options.apiEndpoint}v4/${TERRAIN_TILESET}/${key}.pngraw`
       );
       url.searchParams.set('access_token', options.accessToken);
-      const response = await options.httpRequest(url.toString());
-      if (!response.ok) {
-        throw new TerrainTileError(response.status, response.statusText);
+      try {
+        const response = await options.httpRequest(url.toString());
+        if (!response.ok) {
+          throw new TerrainTileError(
+            response.status,
+            response.statusText,
+            keys.length,
+            zoom,
+            undefined,
+            await refusalDetails(response)
+          );
+        }
+        tiles.set(
+          key,
+          decodeTile(new Uint8Array(await response.arrayBuffer()))
+        );
+      } catch (error) {
+        // Promise.all rejects on the first error, but the other workers would
+        // keep fetching; after a 429 that only adds to the burst.
+        failed = true;
+        throw error;
       }
-      tiles.set(key, decodeTile(new Uint8Array(await response.arrayBuffer())));
     }
   };
   await Promise.all(
@@ -191,12 +222,177 @@ export async function elevationsAt(
   });
 }
 
+/** What a refused tile response says about why, when it says anything. */
+export interface RefusalDetails {
+  /** `x-rate-limit-limit`: requests allowed per window. 0 means none at all. */
+  limit?: number;
+  /** `x-rate-limit-reset`: when the window ends, in Unix seconds. */
+  reset?: number;
+  /** The response body's `message`, or its text, shortened. */
+  message?: string;
+}
+
+function headerNumber(response: Response, name: string): number | undefined {
+  const value = response.headers?.get?.(name);
+  if (value === null || value === undefined || value.trim() === '') {
+    return undefined;
+  }
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+async function refusalDetails(
+  response: Response
+): Promise<RefusalDetails | undefined> {
+  const details: RefusalDetails = {
+    limit: headerNumber(response, 'x-rate-limit-limit'),
+    reset: headerNumber(response, 'x-rate-limit-reset')
+  };
+  try {
+    const text = (await response.text?.())?.trim();
+    if (text) {
+      let message = text;
+      try {
+        const body = JSON.parse(text) as { message?: unknown };
+        if (typeof body.message === 'string') message = body.message;
+      } catch {
+        // Not JSON: keep the text.
+      }
+      details.message = message
+        .replace(/\s+/g, ' ')
+        // Never echo a token into an error that gets logged.
+        .replace(/\b(pk|sk|tk)\.[\w.-]+/g, '$1.***')
+        .replace(/(access_token=)[^&\s"]+/g, '$1***')
+        .slice(0, 200);
+    }
+  } catch {
+    // No readable body.
+  }
+  return details.limit === undefined &&
+    details.reset === undefined &&
+    details.message === undefined
+    ? undefined
+    : details;
+}
+
+/** Longest wait before a reset that a coarser retry is still worth trying. */
+const MAX_RETRY_WAIT_MS = 2000;
+
+/**
+ * Whether a 429 can clear within one call: not when the account's limit for
+ * terrain tiles is 0, nor when its window ends well after a short pause.
+ */
+export function rateLimitMayClear(
+  error: TerrainTileError,
+  now: number = Date.now()
+): boolean {
+  const details = error.details;
+  if (details?.limit === 0) return false;
+  if (details?.reset !== undefined) {
+    return details.reset * 1000 - now <= MAX_RETRY_WAIT_MS;
+  }
+  return true;
+}
+
+/**
+ * The zoom to retry at after a 429: the most detailed one below `zoom` that
+ * needs at most a quarter of the tiles, or the coarsest zoom. Undefined when
+ * no coarser zoom needs fewer tiles.
+ */
+export function retryZoom(points: LngLat[], zoom: number): number | undefined {
+  const tiles = tileKeys(points, zoom).length;
+  if (tiles === 1) return undefined;
+  const target = Math.max(1, Math.floor(tiles / 4));
+  for (let z = zoom - 1; z > MIN_ZOOM; z--) {
+    if (tileKeys(points, z).length <= target) return z;
+  }
+  return zoom > MIN_ZOOM && tileKeys(points, MIN_ZOOM).length < tiles
+    ? MIN_ZOOM
+    : undefined;
+}
+
+/**
+ * elevationsAt, retried once at a coarser zoom when terrain tiles answer 429,
+ * which needs fewer requests. Returns the zoom the heights were read at.
+ */
+export async function elevationsWithRetry(
+  points: LngLat[],
+  zoom: number,
+  options: TerrainOptions
+): Promise<{ heights: number[]; zoom: number }> {
+  try {
+    return { heights: await elevationsAt(points, zoom, options), zoom };
+  } catch (error) {
+    const coarser =
+      error instanceof TerrainTileError &&
+      error.status === 429 &&
+      rateLimitMayClear(error)
+        ? retryZoom(points, zoom)
+        : undefined;
+    if (coarser === undefined) throw error;
+    const sleep =
+      options.sleep ??
+      ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    await sleep(RATE_LIMIT_RETRY_DELAY_MS);
+    try {
+      return {
+        heights: await elevationsAt(points, coarser, options),
+        zoom: coarser
+      };
+    } catch (retryError) {
+      // Name the call's original size too: the retry alone reads like a small call.
+      const first = error as TerrainTileError;
+      if (
+        retryError instanceof TerrainTileError &&
+        retryError.tiles !== undefined &&
+        first.tiles !== undefined &&
+        first.zoom !== undefined
+      ) {
+        throw new TerrainTileError(
+          retryError.status,
+          retryError.statusText,
+          retryError.tiles,
+          retryError.zoom,
+          { tiles: first.tiles, zoom: first.zoom },
+          retryError.details
+        );
+      }
+      throw retryError;
+    }
+  }
+}
+
 export class TerrainTileError extends Error {
   constructor(
     readonly status: number,
-    statusText: string
+    readonly statusText: string,
+    readonly tiles?: number,
+    readonly zoom?: number,
+    /** The first try's size, when this is the coarser retry's error. */
+    readonly firstTry?: { tiles: number; zoom: number },
+    /** Rate limit headers and body message of the refused response. */
+    readonly details?: RefusalDetails
   ) {
-    super(`Terrain tile request failed: ${status} ${statusText}`.trim());
+    const count = (n: number, z?: number) =>
+      `${n} tile${n === 1 ? '' : 's'} at zoom ${z}`;
+    const retried = firstTry
+      ? `, retried after a 429 on one of ${count(firstTry.tiles, firstTry.zoom)}`
+      : '';
+    const size =
+      tiles === undefined ? '' : ` (one of ${count(tiles, zoom)}${retried})`;
+    const limits = [
+      details?.limit !== undefined ? `limit ${details.limit}` : undefined,
+      details?.reset !== undefined
+        ? `resets ${new Date(details.reset * 1000).toISOString()}`
+        : undefined
+    ].filter(Boolean);
+    const why = [
+      limits.length ? ` [${limits.join(', ')}]` : '',
+      details?.message ? `: ${details.message}` : ''
+    ].join('');
+    super(
+      `Terrain tile request failed: ${`${status} ${statusText}`.trim()}${size}${why}`
+    );
   }
 }
 

@@ -64,7 +64,7 @@ export class IntersectTool extends BaseTool<
           const validated = this.validateOutput(output) as IntersectOutput;
 
           const text = validated.intersects
-            ? `The polygons intersect.\nIntersection geometry:\n${JSON.stringify(validated.geometry, null, 2)}`
+            ? `The polygons intersect.\nIntersection geometry:\n${JSON.stringify(validated.geometry)}`
             : 'The polygons do not intersect.';
 
           // Intersect is a pure function of its inputs — the ref carries

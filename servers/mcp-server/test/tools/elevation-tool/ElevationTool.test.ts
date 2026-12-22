@@ -13,7 +13,9 @@ import { ElevationTool } from '../../../src/tools/elevation-tool/ElevationTool.j
 import {
   CLIMB_THRESHOLD_M,
   MAX_TILES,
+  RATE_LIMIT_RETRY_DELAY_MS,
   chooseZoom,
+  retryZoom,
   climbAndDescent,
   samplePath,
   type LngLat
@@ -323,6 +325,162 @@ describe('ElevationTool', () => {
     expect(textOf(result)).toContain('refused the access token (401)');
   });
 
+  describe('when terrain tiles answer 429', () => {
+    // About 9 km across San Francisco: several zoom 14 tiles.
+    const crossTown = [
+      { longitude: -122.51, latitude: 37.77 },
+      { longitude: -122.4, latitude: 37.79 }
+    ];
+    const tooMany = {
+      ok: false,
+      status: 429,
+      statusText: 'Too Many Requests'
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('retries once at a coarser zoom after a pause, and reports that zoom', async () => {
+      vi.useFakeTimers();
+      const png = terrainTile(() => 10);
+      const { httpRequest, mockHttpRequest } = setupHttpRequest();
+      // Every request at zoom 14 is refused; coarser tiles load.
+      mockHttpRequest.mockImplementation(async (url: string) =>
+        url.includes('/14/') ? tooMany : tileResponse(png)
+      );
+
+      const pending = new ElevationTool({ httpRequest }).run({
+        path: crossTown
+      });
+      await vi.advanceTimersByTimeAsync(RATE_LIMIT_RETRY_DELAY_MS);
+      const result = await pending;
+
+      expect(result.isError).toBe(false);
+      const out = result.structuredContent as {
+        zoom: number;
+        resolution_m: number;
+      };
+      expect(out.zoom).toBeLessThan(14);
+      const urls = mockHttpRequest.mock.calls.map((c) => c[0] as string);
+      const first = urls.filter((u) => u.includes('/14/')).length;
+      const retried = urls.filter((u) => !u.includes('/14/')).length;
+      // Fetching stopped after the first wave of 429s.
+      expect(first).toBeLessThanOrEqual(4);
+      expect(retried).toBeGreaterThan(0);
+    });
+
+    it("names both tries' sizes when the retry is refused too", async () => {
+      vi.useFakeTimers();
+      const { httpRequest, mockHttpRequest } = setupHttpRequest(tooMany);
+
+      const pending = new ElevationTool({ httpRequest }).run({
+        path: crossTown
+      });
+      await vi.advanceTimersByTimeAsync(RATE_LIMIT_RETRY_DELAY_MS);
+      const result = await pending;
+
+      expect(result.isError).toBe(true);
+      const match = textOf(result).match(
+        /Terrain tile request failed: 429 Too Many Requests \(one of (\d+) tiles? at zoom (\d+), retried after a 429 on one of (\d+) tiles? at zoom (\d+)\)/
+      );
+      expect(match).not.toBeNull();
+      const [, retryTiles, retryZoom, firstTiles, firstZoom] =
+        match!.map(Number);
+      expect(firstZoom).toBe(14);
+      expect(retryZoom).toBeLessThan(firstZoom);
+      expect(retryTiles).toBeLessThan(firstTiles);
+      // Two attempts, each stopping after its first wave.
+      expect(mockHttpRequest.mock.calls.length).toBeLessThanOrEqual(8);
+    });
+
+    const refused = (headers: Record<string, string>, body?: string) => ({
+      ...tooMany,
+      headers: new Headers(headers),
+      text: async () => body ?? ''
+    });
+
+    it("doesn't retry when the account's limit is 0, and says not to call again", async () => {
+      const { httpRequest, mockHttpRequest } = setupHttpRequest();
+      mockHttpRequest.mockImplementation(async () =>
+        refused(
+          { 'x-rate-limit-limit': '0' },
+          JSON.stringify({ message: 'Rate limit exceeded' })
+        )
+      );
+
+      const result = await new ElevationTool({ httpRequest }).run({
+        path: crossTown
+      });
+
+      expect(result.isError).toBe(true);
+      const text = textOf(result);
+      expect(text).toMatch(
+        /^Terrain tile request failed: 429 Too Many Requests \(one of \d+ tiles at zoom 14\) \[limit 0\]: Rate limit exceeded/
+      );
+      expect(text).toContain("isn't allowed any terrain tile requests");
+      expect(text).toContain("don't retry");
+      // One wave of fetches and no coarser retry.
+      expect(mockHttpRequest.mock.calls.length).toBeLessThanOrEqual(4);
+      expect(
+        mockHttpRequest.mock.calls.every((c) =>
+          (c[0] as string).includes('/14/')
+        )
+      ).toBe(true);
+    });
+
+    it("doesn't retry when the rate limit window ends well after the pause", async () => {
+      const reset = Math.ceil(Date.now() / 1000) + 60;
+      const { httpRequest, mockHttpRequest } = setupHttpRequest();
+      mockHttpRequest.mockImplementation(async () =>
+        refused({
+          'x-rate-limit-limit': '100',
+          'x-rate-limit-reset': String(reset)
+        })
+      );
+
+      const result = await new ElevationTool({ httpRequest }).run({
+        path: crossTown
+      });
+
+      expect(result.isError).toBe(true);
+      const until = new Date(reset * 1000).toISOString();
+      expect(textOf(result)).toContain(`[limit 100, resets ${until}]`);
+      expect(textOf(result)).toContain(`until ${until}`);
+      expect(
+        mockHttpRequest.mock.calls.every((c) =>
+          (c[0] as string).includes('/14/')
+        )
+      ).toBe(true);
+    });
+
+    it('keeps tokens out of the error when the body echoes one', async () => {
+      const { httpRequest } = setupHttpRequest(
+        refused(
+          {},
+          'Too many requests for https://api.mapbox.com/v4/x.pngraw?access_token=pk.eyJabc.def'
+        )
+      );
+      const result = await new ElevationTool({ httpRequest }).run({
+        points: [{ longitude: WEST + INSET, latitude: MID_LAT }]
+      });
+
+      expect(textOf(result)).toContain('access_token=***');
+      expect(textOf(result)).not.toContain('eyJabc');
+    });
+
+    it('does not retry a single tile, which no coarser zoom makes cheaper', async () => {
+      const { httpRequest, mockHttpRequest } = setupHttpRequest(tooMany);
+      const result = await new ElevationTool({ httpRequest }).run({
+        points: [{ longitude: WEST + INSET, latitude: MID_LAT }]
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('(one of 1 tile at zoom 14)');
+      expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('never prints -0', async () => {
     const { httpRequest } = setupTiles(() => -0.04);
     const result = await new ElevationTool({ httpRequest }).run({
@@ -373,6 +531,33 @@ describe('terrain sampling', () => {
       })
     );
     expect(tiles.size).toBeLessThanOrEqual(MAX_TILES);
+  });
+
+  it('retries at a zoom with at most a quarter of the tiles', () => {
+    const line: LngLat[] = Array.from({ length: 100 }, (_, i) => [
+      -122.51 + (0.11 * i) / 99,
+      37.77 + (0.02 * i) / 99
+    ]);
+    const tilesAt = (zoom: number) => {
+      const n = 2 ** zoom;
+      return new Set(
+        line.map(([lng, lat]) => {
+          const rad = (lat * Math.PI) / 180;
+          const x = Math.floor(((lng + 180) / 360) * n);
+          const y = Math.floor(
+            ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) *
+              n
+          );
+          return `${x}/${y}`;
+        })
+      ).size;
+    };
+    const zoom = retryZoom(line, 14) as number;
+    expect(zoom).toBeLessThan(14);
+    expect(tilesAt(zoom)).toBeLessThanOrEqual(
+      Math.max(1, Math.floor(tilesAt(14) / 4))
+    );
+    expect(retryZoom([[-122.42, 37.77]], 14)).toBeUndefined();
   });
 
   it('ignores swings smaller than the threshold', () => {

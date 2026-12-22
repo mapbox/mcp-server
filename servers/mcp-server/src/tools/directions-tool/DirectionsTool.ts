@@ -16,6 +16,7 @@ import type { HttpRequest } from '../..//utils/types.js';
 import { renderHint } from '../../utils/storeMapPayload.js';
 import { buildSelfFetchRef } from '../../utils/selfFetchRef.js';
 import { buildResponseRef } from '../../utils/responseRef.js';
+import { formatIsoDateTime } from '../../utils/dateUtils.js';
 
 // Docs: https://docs.mapbox.com/api/navigation/directions/
 
@@ -151,9 +152,16 @@ export class DirectionsTool extends MapboxApiBasedTool<
   }
 
   protected async execute(
-    input: z.infer<typeof DirectionsInputSchema>,
+    rawInput: z.infer<typeof DirectionsInputSchema>,
     accessToken: string
   ): Promise<CallToolResult> {
+    // Send times in a form the API takes, and keep that form in the refs below
+    // so the map's self-fetch asks for the same route.
+    const input = {
+      ...rawInput,
+      depart_at: rawInput.depart_at && formatIsoDateTime(rawInput.depart_at),
+      arrive_by: rawInput.arrive_by && formatIsoDateTime(rawInput.arrive_by)
+    };
     // Validate exclude parameter against the actual routing_profile
     // This is needed because some exclusions are only driving specific
     if (input.exclude) {
@@ -342,7 +350,7 @@ export class DirectionsTool extends MapboxApiBasedTool<
     // Check response size; above the threshold the model gets a summary
     // and a short ref for the full response
     const RESPONSE_SIZE_THRESHOLD = 50 * 1024; // 50KB
-    const responseText = JSON.stringify(validatedData, null, 2);
+    const responseText = JSON.stringify(validatedData);
     const responseSize = responseText.length;
 
     // The map preview fetches its own route directly from the Directions
