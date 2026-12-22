@@ -26,6 +26,7 @@ describe('GetTilesetJobTool', () => {
     expect(calls()).toEqual([JOB]);
     expect(sleep).not.toHaveBeenCalled();
     expect(structuredOf<{ done: boolean }>(result).done).toBe(false);
+    expect(textOf(result)).not.toContain('render_map_tool');
   });
 
   it('waits for the job when asked', async () => {
@@ -39,9 +40,13 @@ describe('GetTilesetJobTool', () => {
       httpRequest,
       sleep: async () => {}
     }).run({ tileset: 'trees', job_id: 'job1', wait_seconds: 30 }, withToken);
-    expect(textOf(result)).toBe(
-      'Job job1 published version v2 of `penny.trees`. Call render_map_tool with tileset penny.trees and a sourceLayer from the latest published version.'
+    expect(textOf(result)).toContain(
+      'Job job1 published version v2 of `penny.trees`.'
     );
+    expect(textOf(result)).toContain(
+      'If the user wants to see this on a map, call render_map_tool with tileset penny.trees and a sourceLayer from the latest published version.'
+    );
+    expect(textOf(result)).toContain('redraw_map');
   });
 
   it('keeps the job details and reports a failed publish as an error', async () => {

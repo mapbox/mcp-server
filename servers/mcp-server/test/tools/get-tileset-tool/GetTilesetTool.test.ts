@@ -58,6 +58,7 @@ describe('GetTilesetTool', () => {
     expect(textOf(result)).toContain(
       'Job job1 published `penny.trees`. It used 1.5 CU.'
     );
+    expect(textOf(result)).not.toMatch(/render_map_tool|redraw_map/);
     expect(textOf(result).match(/https:\/\/\S+/g)).toEqual([
       output.workbench_url
     ]);

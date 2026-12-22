@@ -339,7 +339,10 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       status = 'published';
     }
     return {
-      ...result({ ...submitted, status, job }, describeJob(job)),
+      ...result(
+        { ...submitted, status, job },
+        describeJob(job, { includeMapHint: true })
+      ),
       isError: job.stage === 'failed'
     };
   }

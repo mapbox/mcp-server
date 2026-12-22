@@ -95,16 +95,17 @@ export function buildMapboxRenderField(
 }
 
 /**
- * One-line render hint that data tools append to their text output. Tells the
- * LLM the EXACT shape of the next call so it doesn't hallucinate a ref URI.
- * (Seen in the wild: Sonnet inventing `mapbox-isochrone-tool-result://0` when
- * only structuredContent.mapboxRender.ref had the real `mapbox://temp/map-payload-…`
- * URI — including the literal string in the visible text fixes that.)
+ * Keep map guidance conditional. Include the literal payload ref in the
+ * visible text so the model can copy it. Published tilesets use a layer.
  */
-export function renderHint(ref: string): string {
+export function renderHint(source: string | { tileset: string }): string {
+  const instruction =
+    typeof source === 'string'
+      ? `pass this ref unchanged to render_map_tool (not static_map_image_tool):\n` +
+        `   render_map_tool({ "payload_refs": ["${source}"] })`
+      : `call render_map_tool with tileset ${source.tileset} and a sourceLayer from the latest published version.`;
   return (
-    `\n\nIf the user wants to see this on a map, pass this ref unchanged to render_map_tool (not static_map_image_tool):\n` +
-    `   render_map_tool({ "payload_refs": ["${ref}"] })\n` +
+    `\n\nIf the user wants to see this on a map, ${instruction}\n` +
     // In ChatGPT the map stays open next to the chat; a second
     // render_map_tool call would open a second one beside it.
     `In ChatGPT Desktop, if a Mapbox map is already open next to the chat, call its redraw_map tool with the same arguments instead, so that map is updated.`
