@@ -224,7 +224,7 @@ export async function elevationsAt(
 
 /** What a refused tile response says about why, when it says anything. */
 export interface RefusalDetails {
-  /** `x-rate-limit-limit`: requests allowed per window. 0 means none at all. */
+  /** `x-rate-limit-limit`: requests allowed per window. Below 1 means none at all. */
   limit?: number;
   /** `x-rate-limit-reset`: when the window ends, in Unix seconds. */
   reset?: number;
@@ -275,19 +275,27 @@ async function refusalDetails(
     : details;
 }
 
+/**
+ * Whether the refusal allows no requests at all. Terrain tiles answer some
+ * accounts with `x-rate-limit-limit: -1` on every request, as well as 0.
+ */
+export function allowsNoRequests(details?: RefusalDetails): boolean {
+  return details?.limit !== undefined && details.limit < 1;
+}
+
 /** Longest wait before a reset that a coarser retry is still worth trying. */
 const MAX_RETRY_WAIT_MS = 2000;
 
 /**
  * Whether a 429 can clear within one call: not when the account's limit for
- * terrain tiles is 0, nor when its window ends well after a short pause.
+ * terrain tiles is below 1, nor when its window ends well after a short pause.
  */
 export function rateLimitMayClear(
   error: TerrainTileError,
   now: number = Date.now()
 ): boolean {
   const details = error.details;
-  if (details?.limit === 0) return false;
+  if (allowsNoRequests(details)) return false;
   if (details?.reset !== undefined) {
     return details.reset * 1000 - now <= MAX_RETRY_WAIT_MS;
   }
