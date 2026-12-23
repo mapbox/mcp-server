@@ -2,7 +2,7 @@
 
 ### Bug Fixes
 
-- **Mapbox API calls time out instead of hanging (#PR).** `fetch` has no timeout of its own, and only the datasource and tileset tools passed a signal, so a Mapbox API request that got no answer, or whose body stopped arriving, held the tool call open for as long as the connection stayed up. The default HTTP pipeline now has a `TimeoutPolicy` that aborts each attempt after 60 s, response body included; it sits inside the `RetryPolicy`, so each retry gets its own 60 s, and a tool's own signal still applies. `TimeoutPolicy` is exported from `@mapbox/mcp-server/utils` for custom pipelines.
+- **Mapbox API calls time out instead of hanging (#382).** `fetch` has no timeout of its own, and only the datasource and tileset tools passed a signal, so a Mapbox API request that got no answer, or whose body stopped arriving, held the tool call open for as long as the connection stayed up. The default HTTP pipeline now has a `TimeoutPolicy` that aborts each attempt after 60 s, response body included; it sits inside the `RetryPolicy`, so each retry gets its own 60 s, and a tool's own signal still applies. `TimeoutPolicy` is exported from `@mapbox/mcp-server/utils` for custom pipelines.
 
 ## 0.20.1 - 2026-12-22
 
