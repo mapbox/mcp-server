@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 import { z } from 'zod';
+import { renderHint } from '../../utils/storeMapPayload.js';
 import type { HttpRequest } from '../../utils/types.js';
 import {
   NEXT_LINK,
@@ -76,12 +77,13 @@ function toJob(tileset: string, job: ApiJob): Job {
   };
 }
 
-export function describeJob(job: Job): string {
+export function describeJob(job: Job, { includeMapHint = false } = {}): string {
   const name = `\`${job.tileset}\``;
   if (SUCCEEDED.has(job.stage)) {
     const target = job.version ? `version ${job.version} of ${name}` : name;
     const cost = job.cu === undefined ? '' : ` It used ${job.cu} CU.`;
-    return `Job ${job.job_id} published ${target}.${cost}`;
+    const hint = includeMapHint ? renderHint({ tileset: job.tileset }) : '';
+    return `Job ${job.job_id} published ${target}.${cost}${hint}`;
   }
   if (job.stage === 'failed') {
     return `Publishing ${name} failed: ${job.errors.join('; ') || 'no reason given'}.`;

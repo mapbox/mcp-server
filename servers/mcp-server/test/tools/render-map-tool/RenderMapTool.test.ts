@@ -189,6 +189,72 @@ describe('RenderMapTool', () => {
     expect(result.isError).toBe(true);
   });
 
+  it('reports that the published tileset is still loading', async () => {
+    const tool = new RenderMapTool({ httpRequest: vi.fn() });
+    const result = await tool.run({
+      layers: [
+        {
+          id: 'oaks',
+          type: 'circle',
+          tileset: 'penny.trees',
+          sourceLayer: 'trees'
+        }
+      ]
+    });
+    expect(result.isError).toBe(false);
+    expect(result.content[0]).toMatchObject({
+      text: expect.stringMatching(
+        /^Prepared map .*Tileset layers are still loading\./
+      )
+    });
+    expect(
+      (result.structuredContent as { layer_count: number }).layer_count
+    ).toBe(1);
+  });
+
+  it.each([
+    ['an empty id', { id: '', tileset: 'penny.trees', sourceLayer: 'trees' }],
+    [
+      'both data and a tileset',
+      {
+        data: { type: 'FeatureCollection', features: [] },
+        tileset: 'penny.trees',
+        sourceLayer: 'trees'
+      }
+    ],
+    ['neither data nor a tileset', {}],
+    ['null data and no tileset', { data: null }],
+    [
+      'null data alongside a tileset',
+      { data: null, tileset: 'penny.trees', sourceLayer: 'trees' }
+    ],
+    ['a tileset without its source layer', { tileset: 'penny.trees' }],
+    ['an empty source layer', { tileset: 'penny.trees', sourceLayer: '' }],
+    [
+      'a source layer over 64 characters',
+      { tileset: 'penny.trees', sourceLayer: 'a'.repeat(65) }
+    ]
+  ])('rejects a layer with %s', async (_, fields) => {
+    const tool = new RenderMapTool({ httpRequest: vi.fn() });
+    const result = await tool.run({
+      layers: [{ id: 'oaks', type: 'circle', ...fields }]
+    });
+    expect(result.isError).toBe(true);
+  });
+
+  it.each(['Parcels 2024', 'roads.main', 'forêt'])(
+    'accepts the source layer name %s',
+    async (sourceLayer) => {
+      const tool = new RenderMapTool({ httpRequest: vi.fn() });
+      const result = await tool.run({
+        layers: [
+          { id: 'oaks', type: 'circle', tileset: 'penny.trees', sourceLayer }
+        ]
+      });
+      expect(result.isError).toBe(false);
+    }
+  );
+
   it('accepts a payload with only markers (no layers)', async () => {
     const tool = new RenderMapTool({ httpRequest: vi.fn() });
     const result = await tool.run({

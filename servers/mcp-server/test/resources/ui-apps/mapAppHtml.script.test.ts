@@ -51,6 +51,10 @@ function loadScriptSandbox(options?: {
   hostCapabilities?: Record<string, unknown>;
   /** The host exposes WebMCP (document.modelContext). */
   webMcp?: boolean;
+  /** Wait for the test to fire the map's first load event. */
+  deferMapLoad?: boolean;
+  /** Keep the original style until the test calls finishStyleLoad(). */
+  deferStyleLoad?: boolean;
   /** The system's prefers-color-scheme: dark, when set. */
   systemDark?: boolean;
 }) {
@@ -139,11 +143,7 @@ function loadScriptSandbox(options?: {
   // keeps the reference, so returning the same object per id lets tests
   // inspect state (e.g. errorEl.textContent) after the fact.
   const elementsById: Record<string, ReturnType<typeof fakeElement>> = {};
-  // Seeded before the script runs so initMap()'s synchronous
-  // readInitialData() call (used to pass baseMapConfig into the Map
-  // constructor's `config` option) sees it, mirroring the real
-  // #initial-data script tag renderMapAppHtml embeds when `initialData`
-  // is passed to it server-side.
+  // Mirror the embedded #initial-data script tag before initMap() runs.
   if (options?.initialData !== undefined) {
     elementsById['initial-data'] = {
       ...fakeElement(),
@@ -159,15 +159,21 @@ function loadScriptSandbox(options?: {
   const markerConstructorCalls: Array<Record<string, unknown>> = [];
   const setStyleCalls: string[] = [];
   const fitBoundsCalls: Array<{ padding: Record<string, number> }> = [];
-  // What's currently on the style, like GL JS: setStyle() drops it all.
   const styleSources: Record<string, Record<string, unknown>> = {};
   const styleLayers: Record<string, Record<string, unknown>> = {};
+  let onStyleLoad: () => void;
+  function finishStyleLoad() {
+    // A failed style request leaves the old sources and layers in place.
+    for (const id of Object.keys(styleSources)) delete styleSources[id];
+    for (const id of Object.keys(styleLayers)) delete styleLayers[id];
+    onStyleLoad();
+  }
   const controls: FakeElement[] = [];
   const topLeftCorner = fakeElement();
   // Like a browser's ResizeObserver: the test calls resizeObserved() where
   // the browser would report a new size for an observed element.
   const resizeCallbacks: Array<{ target: unknown; cb: () => void }> = [];
-  const mapHandlers: Record<string, Array<() => void>> = {};
+  const mapHandlers: Record<string, Array<(e?: unknown) => void>> = {};
   const markerElements: FakeElement[] = [];
   const webMcpTools: Record<string, WebMcpTool> = {};
   const flyToCalls: Array<Record<string, unknown>> = [];
@@ -198,20 +204,20 @@ function loadScriptSandbox(options?: {
       querySelector: (selector: string) =>
         selector === '.mapboxgl-ctrl-top-left' ? topLeftCorner : null
     }),
-    on: (event: string, cb: () => void) => {
-      if (event === 'load') cb();
+    on: (event: string, cb: (e?: unknown) => void) => {
+      if (event === 'load' && !options?.deferMapLoad) cb();
       else (mapHandlers[event] ??= []).push(cb);
     },
-    // Mirrors GL JS's setStyle(...) followed by a 'style.load' event once
-    // the new style is ready -- fired synchronously here since the test
-    // sandbox doesn't need to simulate the real network round-trip.
+    off: (event: string, cb: (e?: unknown) => void) => {
+      mapHandlers[event] = (mapHandlers[event] ?? []).filter((h) => h !== cb);
+    },
     once: (event: string, cb: () => void) => {
-      if (event === 'style.load') cb();
+      if (event !== 'style.load') return;
+      onStyleLoad = cb;
+      if (!options?.deferStyleLoad) finishStyleLoad();
     },
     setStyle: (styleUrl: string) => {
       setStyleCalls.push(styleUrl);
-      for (const id of Object.keys(styleSources)) delete styleSources[id];
-      for (const id of Object.keys(styleLayers)) delete styleLayers[id];
     },
     addSource: (id: string, source: Record<string, unknown>) => {
       styleSources[id] = source;
@@ -292,6 +298,7 @@ function loadScriptSandbox(options?: {
       }
     }
   };
+  const consoleError = vi.fn();
   const sandbox: Record<string, unknown> = {
     window: {
       addEventListener: (event: string, cb: typeof messageListener) => {
@@ -346,7 +353,7 @@ function loadScriptSandbox(options?: {
         resizeCallbacks.push({ target, cb: this.cb });
       }
     },
-    console,
+    console: { ...console, error: consoleError },
     setTimeout,
     clearTimeout,
     URLSearchParams,
@@ -442,6 +449,8 @@ function loadScriptSandbox(options?: {
     },
     webMcpTools,
     flyToCalls,
+    fireMapEvent: (event: string, e: unknown) =>
+      [...(mapHandlers[event] ?? [])].forEach((cb) => cb(e)),
     /** Clicks a point of interest on the Standard base map. */
     clickBaseMapPoi: (feature: unknown) =>
       interactions['select-base-map-poi'].handler({ feature }),
@@ -459,10 +468,12 @@ function loadScriptSandbox(options?: {
     selectPlace: (sandbox.window as { __selectPlace?: (id: string) => void })
       .__selectPlace as (id: string) => void,
     map: fakeMapInstance,
+    consoleError,
     marker: fakeMarkerInstance,
     mapConstructorCalls,
     markerConstructorCalls,
     setStyleCalls,
+    finishStyleLoad,
     styleSources,
     styleLayers,
     controls,
@@ -1028,6 +1039,10 @@ describe('mapAppHtml baseMapConfig and slot', () => {
 });
 
 describe('mapAppHtml Satellite and Traffic toggles', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const routeLayer = {
     id: 'route',
     type: 'line',
@@ -1157,6 +1172,523 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     expect(satellite.attributes['aria-pressed']).toBe('false');
   });
 
+  const treesLayer = (id: string, sourceLayer: string) => ({
+    id,
+    type: 'circle',
+    tileset: 'penny.trees',
+    sourceLayer
+  });
+  const metadata = {
+    sourceId: 'tileset:penny.trees',
+    sourceDataType: 'metadata'
+  };
+
+  it('draws tileset layers from one vector source', () => {
+    const sandbox = loadScriptSandbox();
+    const addSource = vi.spyOn(sandbox.map, 'addSource');
+    sendPayload(sandbox, {
+      layers: [
+        {
+          ...treesLayer('oaks', 'trees'),
+          filter: ['==', ['get', 'kind'], 'oak']
+        },
+        treesLayer('parks', 'parks')
+      ]
+    });
+
+    expect(sandbox.styleSources['tileset:penny.trees']).toEqual({
+      type: 'vector',
+      url: 'mapbox://penny.trees'
+    });
+    expect(addSource).toHaveBeenCalledTimes(1);
+    expect(sandbox.styleLayers.oaks).toMatchObject({
+      source: 'tileset:penny.trees',
+      'source-layer': 'trees',
+      filter: ['==', ['get', 'kind'], 'oak']
+    });
+    expect(sandbox.styleLayers.parks).toMatchObject({
+      'source-layer': 'parks'
+    });
+  });
+
+  it.each(['first', 'last'])(
+    'keeps sources separate when a colliding GeoJSON layer comes %s',
+    (order) => {
+      const sandbox = loadScriptSandbox();
+      const inline = { ...routeLayer, id: metadata.sourceId };
+      const trees = treesLayer('oaks', 'trees');
+      sendPayload(sandbox, {
+        layers: order === 'first' ? [inline, trees] : [trees, inline]
+      });
+
+      const { styleLayers, styleSources } = sandbox;
+      expect(styleSources[styleLayers.oaks.source as string].type).toBe(
+        'vector'
+      );
+      expect(
+        styleSources[styleLayers[inline.id].source as string]
+      ).toMatchObject({
+        type: 'geojson',
+        data: inline.data
+      });
+    }
+  );
+
+  it("fits to a tileset's bounds once its TileJSON is read", async () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
+
+    sandbox.fireMapEvent('sourcedata', {
+      sourceId: 'tileset:penny.trees',
+      sourceDataType: 'content'
+    });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('keeps the route in view when tileset metadata arrives later', async () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sandbox.setFetchImpl(async () => ({
+      ok: true,
+      json: async () => ({
+        routes: [
+          { geometry: routeLayer.data.geometry, distance: 1000, duration: 60 }
+        ]
+      })
+    }));
+    sendPayload(sandbox, {
+      layers: [treesLayer('oaks', 'trees')],
+      selfFetch: [
+        {
+          tool: 'directions',
+          params: {
+            coordinates: routeLayer.data.geometry.coordinates.map(
+              ([longitude, latitude]) => ({ longitude, latitude })
+            ),
+            routing_profile: 'mapbox/driving'
+          }
+        }
+      ]
+    });
+    await vi.advanceTimersByTimeAsync(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+
+    sandbox.styleSources[metadata.sourceId].bounds = [-77, 38, -76, 39];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('keeps a move_map view while still checking tileset metadata', async () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({ webMcp: true });
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'tree')] });
+    await sandbox.webMcpTools.move_map.execute({
+      longitude: -77,
+      latitude: 38
+    });
+
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.styleSources[metadata.sourceId].vectorLayerIds = ['trees'];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+    expect(sandbox.errorEl?.textContent).toContain('has no layer tree');
+  });
+
+  it.each([
+    'resize',
+    'orientationchange',
+    'fullscreenchange',
+    'webkitfullscreenchange'
+  ])('keeps a scheduled GeoJSON fit on %s', (type) => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [routeLayer] });
+    sandbox.fireMapEvent('movestart', { originalEvent: { type } });
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it.each([
+    ['a pan', 'mousemove', 'standard', 0],
+    ['a pan followed by a style switch', 'mousemove', 'standard-satellite', 0],
+    ['a resize', 'resize', 'standard', 1]
+  ] as const)(
+    'handles %s before the first map load',
+    (_, type, baseStyle, fits) => {
+      vi.useFakeTimers();
+      const sandbox = loadScriptSandbox({ deferMapLoad: true });
+      sendPayload(sandbox, {
+        baseStyle,
+        layers: [treesLayer('oaks', 'trees')]
+      });
+      sandbox.fireMapEvent('movestart', { originalEvent: { type } });
+      sandbox.fireMapEvent('load', {});
+      sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+      sandbox.fireMapEvent('sourcedata', metadata);
+      vi.advanceTimersByTime(80);
+      expect(sandbox.fitBoundsCalls).toHaveLength(fits);
+    }
+  );
+
+  it('keeps a pan before the first load when the map has embedded data', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({
+      deferMapLoad: true,
+      initialData: { layers: [routeLayer] }
+    });
+    sandbox.fireMapEvent('movestart', { originalEvent: { type: 'mousemove' } });
+    sandbox.fireMapEvent('load', {});
+    vi.advanceTimersByTime(80);
+    expect(sandbox.styleLayers.route).toBeDefined();
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+  });
+
+  it('keeps the initial tileset fit when the map resizes before metadata arrives', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.fireMapEvent('movestart', { originalEvent: { type: 'resize' } });
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('cancels a scheduled tileset fit when the user pans', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    sandbox.fireMapEvent('movestart', { originalEvent: { type: 'mousemove' } });
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+  });
+
+  it("doesn't refit to a tileset once a later render sets the camera", async () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sendPayload(sandbox, {
+      layers: [treesLayer('oaks', 'trees')],
+      camera: { center: [-122.4, 37.8], zoom: 10 }
+    });
+    sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
+
+    sandbox.fireMapEvent('sourcedata', metadata);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+  });
+
+  it("shows an error for a source layer the tileset doesn't have", () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'tree')] });
+    sandbox.styleSources['tileset:penny.trees'].vectorLayerIds = [
+      'trees',
+      'parks'
+    ];
+
+    sandbox.fireMapEvent('sourcedata', metadata);
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      'penny.trees has no layer tree. Its layers: trees, parks.'
+    );
+  });
+
+  it('fits a shared tileset if any requested source layer exists', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    const fit = vi.spyOn(sandbox.map, 'fitBounds');
+    sendPayload(sandbox, {
+      layers: [
+        treesLayer('oaks', 'trees'),
+        treesLayer('parks', 'missing'),
+        { ...treesLayer('roads', 'wrong'), tileset: 'penny.roads' }
+      ]
+    });
+    sandbox.styleSources[metadata.sourceId].vectorLayerIds = ['trees'];
+    sandbox.styleSources[metadata.sourceId].bounds = [-77, 38, -76, 39];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    const roads = 'tileset:penny.roads';
+    sandbox.styleSources[roads].vectorLayerIds = ['main'];
+    sandbox.styleSources[roads].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', { ...metadata, sourceId: roads });
+    vi.advanceTimersByTime(80);
+
+    expect(fit).toHaveBeenCalledExactlyOnceWith(
+      [
+        [-77, 38],
+        [-76, 39]
+      ],
+      expect.anything()
+    );
+    expect(sandbox.errorEl?.textContent).toContain(
+      'penny.trees has no layer missing'
+    );
+    expect(sandbox.errorEl?.textContent).toContain(
+      'penny.roads has no layer wrong'
+    );
+  });
+
+  it.each([
+    ['GeoJSON', routeLayer],
+    ['tileset', { ...treesLayer('roads', 'main'), tileset: 'penny.roads' }]
+  ])('reports rejected %s and fits the remaining layer', (_, rejected) => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    const fit = vi.spyOn(sandbox.map, 'fitBounds');
+    // GL JS skips the first layer when its filter fails validation.
+    vi.spyOn(sandbox.map, 'addLayer').mockImplementationOnce(() => {});
+    sendPayload(sandbox, {
+      layers: [
+        { ...rejected, filter: ['=', 'kind', 'road'] },
+        treesLayer('parks', 'parks')
+      ]
+    });
+    sandbox.styleSources[metadata.sourceId].bounds = [-77, 38, -76, 39];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      `Could not draw layer ${rejected.id}. Check its filter and style.`
+    );
+    expect(sandbox.styleLayers.parks).toBeDefined();
+    expect(fit).toHaveBeenCalledExactlyOnceWith(
+      [
+        [-77, 38],
+        [-76, 39]
+      ],
+      expect.anything()
+    );
+  });
+
+  it('clears a rejected layer error when a later Satellite switch succeeds', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    expect(sandbox.errorEl?.textContent ?? '').toBe('');
+
+    vi.spyOn(sandbox.map, 'addLayer').mockImplementationOnce(() => {});
+    buttons(sandbox).satellite.__fireClick();
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      'Could not draw layer oaks. Check its filter and style.'
+    );
+
+    buttons(sandbox).satellite.__fireClick();
+    expect(sandbox.styleLayers.oaks).toBeDefined();
+    expect(sandbox.errorEl?.textContent).toBe('');
+  });
+
+  it.each([
+    [{ message: 'Not Found' }, 'Not Found'],
+    [{ message: '', status: 503 }, 'HTTP 503']
+  ])('shows the reason for a tileset load failure with %j', (error, reason) => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    sandbox.fireMapEvent('error', { sourceId: metadata.sourceId, error });
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      `Couldn't load tileset penny.trees: ${reason}`
+    );
+  });
+
+  it('logs unrelated and single-tile errors without interrupting the fit', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.styleSources['tileset:penny.trees'].bounds = [-123, 37, -122, 38];
+
+    const trafficError = new Error('Traffic unavailable');
+    const tileError = new Error('Not Found');
+    sandbox.fireMapEvent('error', {
+      sourceId: 'mapbox-live-traffic',
+      error: trafficError
+    });
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      tile: { tileID: {} },
+      error: tileError
+    });
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+
+    expect(sandbox.consoleError).toHaveBeenCalledWith(trafficError);
+    expect(sandbox.consoleError).toHaveBeenCalledWith(tileError);
+    expect(sandbox.errorEl?.textContent ?? '').toBe('');
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('fits to the tileset when Satellite retries a failed initial load', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.fireMapEvent('error', {
+      sourceId: metadata.sourceId,
+      error: { message: 'Service Unavailable' }
+    });
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(sandbox.errorEl?.textContent).toBe('');
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it('reports and clears tileset load errors across Satellite style changes', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    sandbox.fireMapEvent('sourcedata', metadata);
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      error: { message: 'Unauthorized' }
+    });
+
+    expect(sandbox.errorEl?.textContent).toBe(
+      "Couldn't load tileset penny.trees: Unauthorized"
+    );
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('sourcedata', metadata);
+    expect(sandbox.errorEl?.textContent).toBe('');
+    expect(sandbox.errorEl?.style.display).toBe('none');
+  });
+
+  it("clears a tileset's error when the map is drawn again", () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'tree')] });
+    sandbox.styleSources['tileset:penny.trees'].vectorLayerIds = ['trees'];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    expect(sandbox.errorEl?.textContent).toContain('has no layer tree');
+
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    expect(sandbox.errorEl?.textContent).toBe('');
+  });
+
+  it('says a private tileset needs a token of its own account', () => {
+    const sandbox = loadScriptSandbox();
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    sandbox.fireMapEvent('error', {
+      sourceId: 'tileset:penny.trees',
+      error: { message: 'Not Found', status: 404 }
+    });
+
+    expect(sandbox.errorEl?.textContent).toContain(
+      'a token of its own account'
+    );
+  });
+
+  it('restores tileset layers and fits once if Satellite is clicked before metadata arrives', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox();
+    const fit = vi.spyOn(sandbox.map, 'fitBounds');
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+
+    buttons(sandbox).satellite.__fireClick();
+
+    expect(sandbox.styleSources['tileset:penny.trees']).toMatchObject({
+      type: 'vector'
+    });
+    expect(sandbox.styleLayers.oaks).toMatchObject({ 'source-layer': 'trees' });
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(fit).toHaveBeenCalledWith(
+      [
+        [-123, 37],
+        [-122, 38]
+      ],
+      expect.anything()
+    );
+
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(fit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a user pan while the Satellite button switches style', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({ deferStyleLoad: true });
+    sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('movestart', { originalEvent: { type: 'mousemove' } });
+    sandbox.finishStyleLoad();
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
+  });
+
+  it.each(['pan', 'move_map', 'resize'])(
+    'handles %s while a tool-requested Satellite style loads',
+    async (action) => {
+      vi.useFakeTimers();
+      const sandbox = loadScriptSandbox({ webMcp: true, deferStyleLoad: true });
+      sendPayload(sandbox, {
+        baseStyle: 'standard-satellite',
+        layers: [treesLayer('oaks', 'trees')]
+      });
+      if (action === 'move_map') {
+        await sandbox.webMcpTools.move_map.execute({
+          longitude: -77,
+          latitude: 38
+        });
+      } else {
+        sandbox.fireMapEvent('movestart', {
+          originalEvent: { type: action === 'pan' ? 'mousemove' : 'resize' }
+        });
+      }
+      sandbox.finishStyleLoad();
+      sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+      sandbox.fireMapEvent('sourcedata', metadata);
+      vi.advanceTimersByTime(80);
+      expect(sandbox.fitBoundsCalls).toHaveLength(action === 'resize' ? 1 : 0);
+    }
+  );
+
+  it('keeps a newer redraw when an earlier style request finishes', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({ deferStyleLoad: true });
+    sendPayload(sandbox, {
+      baseStyle: 'standard-satellite',
+      layers: [treesLayer('oaks', 'trees')]
+    });
+    sendPayload(sandbox, { layers: [routeLayer] });
+    sandbox.finishStyleLoad();
+    expect(Object.keys(sandbox.styleLayers)).toEqual(['route']);
+  });
+
+  it('keeps the original tileset fit and errors if the Satellite request fails', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({ deferStyleLoad: true });
+    sendPayload(sandbox, {
+      layers: [treesLayer('oaks', 'trees'), treesLayer('parks', 'missing')]
+    });
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('error', { error: new Error('Style unavailable') });
+
+    sandbox.styleSources[metadata.sourceId].vectorLayerIds = ['trees'];
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+    expect(sandbox.errorEl?.textContent).toContain('has no layer missing');
+  });
+
   it('reapplies the base map config after the Satellite button switches style', () => {
     const sandbox = loadScriptSandbox();
     const setConfigProperty = vi.fn();
@@ -1259,7 +1791,7 @@ describe('mapAppHtml directions self-fetch', () => {
   it('fetches and draws the route itself from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -1516,7 +2048,7 @@ describe('mapAppHtml isochrone self-fetch', () => {
   it('fetches and draws contours itself from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -1622,7 +2154,7 @@ describe('mapAppHtml map matching self-fetch', () => {
   it('fetches and draws the raw + matched trace itself from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -1765,7 +2297,7 @@ describe('mapAppHtml search self-fetch', () => {
   it('fetches and draws numbered POI markers + search-center pin from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -2271,7 +2803,7 @@ describe('mapAppHtml WebMCP tools', () => {
         }
       }
     });
-    expect(await pending).toContain('Drawn on the open map');
+    expect(await pending).toBe('Rendered map with 0 layers and 1 marker.');
     // Replaces what was there, as render_map_tool does.
     expect(JSON.parse(await webMcpTools.read_map.execute({})).places).toEqual([
       { name: 'Airport', longitude: 24.96, latitude: 60.32 }
@@ -2717,7 +3249,7 @@ describe('mapAppHtml category search self-fetch', () => {
   it('fetches and draws numbered POI markers from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;
@@ -2833,7 +3365,7 @@ describe('mapAppHtml optimization self-fetch', () => {
   it('fetches and draws the trip line + numbered visit markers from a selfFetch descriptor', async () => {
     const { sendToolResult, setFetchImpl, map, summaryEl, errorEl } =
       loadScriptSandbox();
-    const addLayerSpy = vi.fn();
+    const addLayerSpy = vi.fn(map.addLayer);
     const addSourceSpy = vi.fn();
     map.addLayer = addLayerSpy;
     map.addSource = addSourceSpy;

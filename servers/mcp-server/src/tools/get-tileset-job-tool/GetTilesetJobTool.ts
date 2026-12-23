@@ -64,7 +64,7 @@ export class GetTilesetJobTool extends MapboxApiBasedTool<
     });
     if ('error' in job) return errorResult(job.error);
     return {
-      ...okResult(describeJob(job), job),
+      ...okResult(describeJob(job, { includeMapHint: true }), job),
       isError: job.stage === 'failed'
     };
   }

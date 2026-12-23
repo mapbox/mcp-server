@@ -131,6 +131,7 @@ export function renderMapAppHtml(params: {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     color: var(--ui-error-text); background: var(--ui-error-bg); border-radius: 8px;
     padding: 20px; max-width: 400px; text-align: center; z-index: 10;
+    max-height: 75%; overflow: auto; white-space: pre-line; overflow-wrap: anywhere;
   }
   .marker-badge {
     width: 28px; height: 28px; border-radius: 50%;
@@ -260,21 +261,20 @@ ${initialDataScript}
 
   var map = null;
   var mapLoaded = false;
-  var pendingPayload = null;
-  // Tracks which base style the map is currently constructed with, so a
-  // later render() can detect a baseStyle change and switch via setStyle()
-  // -- the style is otherwise only ever set once, at construction time.
+  // The same render can wait for both the first map load and a style change.
+  var pendingRender = null;
   var currentBaseStyleId = 'standard';
   var currentDisplayMode = 'inline';
 
   // Tracks what we've added so re-renders can tear down cleanly.
-  var trackedLayerIds = [];
   var trackedSourceIds = [];
   var trackedMarkers = [];
-  // Copies of the GeoJSON layers drawn so far. setStyle() drops every
-  // source and layer we added (DOM markers survive it), so a style switch
-  // from the Satellite button puts these back (see restoreOverlays).
-  var drawnLayers = [];
+  // Keep the requested overlays so Satellite can retry even a rejected layer.
+  var overlayLayers = [];
+  var tilesetWatch = null;
+  // Satellite replaces the listeners. A pan during the switch must still
+  // cancel the initial fit.
+  var pendingTilesetFit = false;
   var currentBaseMapConfig = null;
   var payloadLegend = [];
   var trafficOn = false;
@@ -470,23 +470,6 @@ ${initialDataScript}
   );
 
   // --- Map setup ------------------------------------------------------------
-  var initialDataRead = false;
-  var initialData = null;
-
-  // Parses the #initial-data script tag once and caches the result — read
-  // before map construction (to seed the constructor's config option, so
-  // a baseMapConfig takes effect before first paint instead of flashing
-  // default colors) and again by consumeInitialData() after load.
-  function readInitialData() {
-    if (initialDataRead) return initialData;
-    initialDataRead = true;
-    var el = document.getElementById('initial-data');
-    if (el && el.textContent) {
-      try { initialData = JSON.parse(el.textContent); } catch (_) { /* ignore */ }
-    }
-    return initialData;
-  }
-
   function initMap() {
     if (!TOKEN) {
       showError('No Mapbox public token available. Set MAPBOX_PUBLIC_TOKEN or grant tokens:read to the OAuth client.');
@@ -497,7 +480,15 @@ ${initialDataScript}
       return;
     }
     mapboxgl.accessToken = TOKEN;
-    var data = readInitialData();
+    // Read embedded data before construction so the first paint uses its config.
+    var el = document.getElementById('initial-data');
+    var data = null;
+    if (el && el.textContent) {
+      try { data = JSON.parse(el.textContent); } catch (_) { /* ignore */ }
+    }
+    if (data && Array.isArray(data.layers)) {
+      pendingRender = { payload: data, keepView: false };
+    }
     // Allowlisted rather than interpolated directly, so an unrecognized
     // value can never reach the style URL -- falls back to 'standard'.
     var baseStyleId = (data && data.baseStyle === 'standard-satellite')
@@ -516,25 +507,21 @@ ${initialDataScript}
     map = new mapboxgl.Map(mapOptions);
     map.addControl(new mapboxgl.NavigationControl(), 'top-left');
     map.addControl(new LayerToggleControl(), 'top-left');
+    // GL JS also fires movestart with the browser event when the map resizes.
+    var resizeEvents = ['resize', 'orientationchange', 'fullscreenchange', 'webkitfullscreenchange'];
+    map.on('movestart', function(e) {
+      if (!e.originalEvent || resizeEvents.indexOf(e.originalEvent.type) >= 0) return;
+      cancelPendingFit();
+    });
     map.on('moveend', scheduleShareMapContext);
     addLabelInteractions();
     map.on('load', function() {
       mapLoaded = true;
-      if (pendingPayload) {
-        render(pendingPayload);
-        pendingPayload = null;
-      } else {
-        consumeInitialData();
-      }
+      if (pendingRender) renderPending();
       shareMapContext();
     });
   }
   initMap();
-
-  function consumeInitialData() {
-    var data = readInitialData();
-    if (data && Array.isArray(data.layers)) render(data);
-  }
 
   // --- Tool result extraction ----------------------------------------------
   // Inline payload is checked FIRST, before the ref: some hosts (e.g.
@@ -664,29 +651,42 @@ ${MAP_APP_TOOLS_JS}
     }
     placeTopLeftControls();
     if (!map) { loadingEl.style.display = 'none'; return; }
-    if (mapLoaded) render(payload);
-    else pendingPayload = payload;
+    pendingRender = { payload: payload, keepView: false };
+    if (mapLoaded) renderPending();
   }
 
-  function showError(message) {
+  var errorSource;
+  function showError(message, source) {
+    if (source === 'overlay' && errorSource === 'overlay') {
+      message = errorEl.textContent + '\\n' + message;
+    }
+    errorSource = source;
     loadingEl.style.display = 'none';
     errorEl.textContent = message;
     errorEl.style.display = 'block';
   }
 
+  function clearError() {
+    errorSource = null;
+    errorEl.style.display = 'none';
+    errorEl.textContent = '';
+  }
+
   // --- Renderer -------------------------------------------------------------
   function teardown() {
-    trackedLayerIds.forEach(function(id) {
-      if (map.getLayer(id)) map.removeLayer(id);
+    clearScheduledFit();
+    stopTilesetWatch();
+    clearError();
+    overlayLayers.forEach(function(layer) {
+      if (map.getLayer(layer.id)) map.removeLayer(layer.id);
     });
     trackedSourceIds.forEach(function(id) {
       if (map.getSource(id)) map.removeSource(id);
     });
     trackedMarkers.forEach(function(m) { m.remove(); });
-    trackedLayerIds = [];
     trackedSourceIds = [];
     trackedMarkers = [];
-    drawnLayers = [];
+    overlayLayers = [];
     // A render without baseMapConfig must not bring back the last one (say,
     // night mode) when the Satellite button switches style.
     currentBaseMapConfig = null;
@@ -833,21 +833,39 @@ ${MAP_APP_TOOLS_JS}
     return el;
   }
 
-  // Shared by render() (full rebuild) and mergeAdditionalPayload() (adds
+  // A tileset's layers share one vector source.
+  var TILESET_SOURCE = 'tileset:';
+  function sourceIdOf(layer) {
+    if (layer.tileset) return TILESET_SOURCE + layer.tileset;
+    // Escape the reserved prefix on GeoJSON sources. Tileset IDs cannot contain a colon.
+    return layer.id.startsWith(TILESET_SOURCE) ? TILESET_SOURCE + layer.id : layer.id;
+  }
+
+  function drawLayer(layer) {
+    var sourceId = sourceIdOf(layer);
+    if (!map.getSource(sourceId)) {
+      map.addSource(sourceId, layer.tileset
+        ? { type: 'vector', url: 'mapbox://' + layer.tileset }
+        : { type: 'geojson', data: layer.data });
+      if (trackedSourceIds.indexOf(sourceId) < 0) trackedSourceIds.push(sourceId);
+    }
+    map.addLayer(layerDefinition(layer));
+    // GL JS skips an invalid layer without throwing.
+    if (map.getLayer(layer.id)) return true;
+    showError('Could not draw layer ' + layer.id + '. Check its filter and style.', 'overlay');
+    return false;
+  }
+
+  // Shared by renderBody() (full rebuild) and mergeAdditionalPayload() (adds
   // on top of what's already drawn, for self-fetched layers that resolve
   // after the initial render).
   function addOneLayer(layer, bbox) {
-    if (!layer || !layer.id || !layer.data) return;
-    map.addSource(layer.id, { type: 'geojson', data: layer.data });
-    trackedSourceIds.push(layer.id);
-    map.addLayer(layerDefinition(layer));
-    trackedLayerIds.push(layer.id);
-    drawnLayers.push({
-      id: layer.id, type: layer.type, data: layer.data,
-      paint: layer.paint, layout: layer.layout, slot: layer.slot
-    });
+    if (!layer || !layer.id || !(layer.data || layer.tileset)) return;
+    overlayLayers.push(layer);
+    if (!drawLayer(layer)) return;
 
     var feature = layer.data;
+    if (!feature) return;
     if (feature.type === 'FeatureCollection' && Array.isArray(feature.features)) {
       feature.features.forEach(function(f) {
         if (f && f.geometry) bbox.extend(f.geometry.coordinates);
@@ -861,8 +879,10 @@ ${MAP_APP_TOOLS_JS}
     var def = {
       id: layer.id,
       type: layer.type,
-      source: layer.id
+      source: sourceIdOf(layer)
     };
+    if (layer.tileset) def['source-layer'] = layer.sourceLayer;
+    if (layer.filter) def.filter = layer.filter;
     if (layer.paint) def.paint = layer.paint;
     if (layer.layout) def.layout = layer.layout;
     if (layer.slot) def.slot = layer.slot;
@@ -920,32 +940,36 @@ ${MAP_APP_TOOLS_JS}
     syncToggleButtons();
   }
 
-  // Switches the base style, then runs afterLoad once the new style is up.
-  function switchBaseStyle(styleId, afterLoad) {
+  // Keep watching the current sources until GL JS actually replaces the
+  // style. A failed style request leaves the original map in place.
+  function switchBaseStyle(styleId) {
     currentBaseStyleId = styleId;
     syncToggleButtons();
     map.setStyle('mapbox://styles/mapbox/' + styleId);
-    map.once('style.load', afterLoad);
+    map.once('style.load', onStyleLoad);
   }
 
-  // After a style switch from the Satellite button: put back what setStyle
-  // dropped, without refitting the camera the user may have moved.
-  function restoreOverlays() {
+  function onStyleLoad() {
+    if (pendingRender) {
+      renderBody();
+      return;
+    }
+
+    // A button switch keeps the overlays and any fit still waiting for TileJSON.
+    stopTilesetWatch();
+    if (errorSource === 'overlay') clearError();
     applyBaseMapConfig(currentBaseMapConfig);
-    drawnLayers.forEach(function(layer) {
-      if (!map.getSource(layer.id)) {
-        map.addSource(layer.id, { type: 'geojson', data: layer.data });
-      }
-      if (!map.getLayer(layer.id)) map.addLayer(layerDefinition(layer));
+    overlayLayers.forEach(function(layer) {
+      if (!map.getLayer(layer.id)) drawLayer(layer);
     });
+    watchTilesets();
     if (trafficOn) addTrafficLayer();
   }
 
   function toggleSatellite() {
     if (!map || !mapLoaded) return;
     switchBaseStyle(
-      currentBaseStyleId === 'standard-satellite' ? 'standard' : 'standard-satellite',
-      restoreOverlays
+      currentBaseStyleId === 'standard-satellite' ? 'standard' : 'standard-satellite'
     );
   }
 
@@ -1199,10 +1223,21 @@ ${MAP_APP_TOOLS_JS}
     return (el && el.clientWidth) || window.innerWidth || 0;
   }
 
-  var lastFitBounds = null;
+  var fitTimer;
+  // A pan or move_map takes priority even before the map or style has loaded.
+  function cancelPendingFit() {
+    if (pendingRender) pendingRender.keepView = true;
+    clearScheduledFit();
+  }
+
+  function clearScheduledFit() {
+    clearTimeout(fitTimer);
+    pendingTilesetFit = false;
+  }
+
   function fitToBounds(bounds) {
-    lastFitBounds = bounds;
-    setTimeout(function() {
+    clearScheduledFit();
+    fitTimer = setTimeout(function() {
       map.resize();
       map.fitBounds(bounds, {
         padding: {
@@ -1216,10 +1251,6 @@ ${MAP_APP_TOOLS_JS}
     }, 60);
   }
 
-  // Adds a follow-up payload's layers/markers on top of what's already on
-  // the map (does NOT teardown first) and refits to include the new
-  // content. Used once a self-fetched layer (e.g. a directions route)
-  // resolves after the initial render.
   // Search Box errors carry an object, {"message":{"error":"Invalid
   // proximity provided..."}}, where the other APIs carry a string; showing
   // the object printed "[object Object]".
@@ -1230,8 +1261,8 @@ ${MAP_APP_TOOLS_JS}
   }
 
   // Self-fetch layers use fixed ids, so two refs of the same kind in one
-  // render (search results for SFO and for Palo Alto) would both add
-  // "selffetch-search-results" and the second addSource() throws.
+  // render (search results for SFO and for Palo Alto) would both use
+  // "selffetch-search-results" and the second one's data would be dropped.
   function unusedLayerId(id) {
     if (!map.getSource(id) && !map.getLayer(id)) return id;
     var n = 2;
@@ -1239,6 +1270,73 @@ ${MAP_APP_TOOLS_JS}
     return id + '-' + n;
   }
 
+  function stopTilesetWatch() {
+    if (!tilesetWatch) return;
+    map.off('sourcedata', tilesetWatch.onData);
+    map.off('error', tilesetWatch.onError);
+    tilesetWatch = null;
+  }
+
+  // GL JS reads TileJSON after the tool returns. Report load failures and
+  // missing layers to the user on the map as the metadata arrives.
+  function watchTilesets() {
+    var pending = {};
+    overlayLayers.forEach(function(layer) {
+      if (!layer.tileset || !map.getLayer(layer.id)) return;
+      var id = sourceIdOf(layer);
+      pending[id] = pending[id] || [];
+      if (pending[id].indexOf(layer.sourceLayer) < 0) pending[id].push(layer.sourceLayer);
+    });
+    if (Object.keys(pending).length === 0) return;
+    var bbox = bboxAccumulator();
+    var name = function(sourceId) { return sourceId.slice(TILESET_SOURCE.length); };
+    function settle(sourceId) {
+      delete pending[sourceId];
+      if (Object.keys(pending).length > 0) return;
+      var bounds = bbox.bounds();
+      // Without bounds, a style switch can still retry the initial fit.
+      if (pendingTilesetFit && bounds) fitToBounds(bounds);
+      stopTilesetWatch();
+    }
+    tilesetWatch = {
+      onData: function(e) {
+        var wanted = pending[e.sourceId];
+        var source = map.getSource(e.sourceId);
+        if (!wanted || !source || e.sourceDataType !== 'metadata') return;
+        var known = source.vectorLayerIds;
+        var missing = wanted.filter(function(l) { return known && known.indexOf(l) < 0; });
+        if (missing.length > 0) {
+          showError(name(e.sourceId) + ' has no layer ' + missing.join(', ') + '. ' +
+            (known.length > 0 ? 'Its layers: ' + known.join(', ') + '.' : 'It has no layers; is it published?'), 'overlay');
+        }
+        if (missing.length < wanted.length) {
+          var b = source.bounds;
+          if (Array.isArray(b) && b.length >= 4) bbox.extend([[b[0], b[1]], [b[2], b[3]]]);
+        }
+        settle(e.sourceId);
+      },
+      onError: function(e) {
+        // GL JS leaves console logging to us while this listener is attached.
+        if (!e || e.tile || !pending[e.sourceId]) {
+          if (e && e.error) console.error(e.error);
+          return;
+        }
+        var status = e.error && e.error.status;
+        var message = e.error && e.error.message;
+        if (!message) message = status ? 'HTTP ' + status : 'unknown error';
+        showError("Couldn't load tileset " + name(e.sourceId) + ': ' + message +
+          (status === 401 || status === 403 || status === 404
+            ? '. It must be published, and a private tileset only shows on a map using a token of its own account.'
+            : ''), 'overlay');
+        settle(e.sourceId);
+      }
+    };
+    map.on('sourcedata', tilesetWatch.onData);
+    map.on('error', tilesetWatch.onError);
+  }
+
+  // Add layers and markers to the current map and refit when self-fetched
+  // content such as a directions route arrives after the initial render.
   function mergeAdditionalPayload(payload) {
     if (!map) return;
     var bbox = bboxAccumulator();
@@ -1267,25 +1365,19 @@ ${MAP_APP_TOOLS_JS}
     });
   }
 
-  function render(payload) {
-    if (!map) return;
-    // baseStyle is only otherwise applied at map-construction time (see
-    // initMap()) -- MapAppUIResource never seeds initial-data server-side,
-    // so every real render_map_tool call arrives here instead. Without this
-    // check, a later call passing baseStyle: "standard-satellite" would be
-    // silently ignored and the map would stay on whatever style it was
-    // constructed with (always "standard" in practice).
-    var desiredBaseStyleId = payload.baseStyle === 'standard-satellite'
-      ? 'standard-satellite'
-      : (payload.baseStyle === 'standard' ? 'standard' : null);
-    if (desiredBaseStyleId && desiredBaseStyleId !== currentBaseStyleId) {
-      switchBaseStyle(desiredBaseStyleId, function() { renderBody(payload); });
+  function renderPending() {
+    var style = pendingRender.payload.baseStyle;
+    if ((style === 'standard' || style === 'standard-satellite') && style !== currentBaseStyleId) {
+      switchBaseStyle(style);
       return;
     }
-    renderBody(payload);
+    renderBody();
   }
 
-  function renderBody(payload) {
+  function renderBody() {
+    var payload = pendingRender.payload;
+    var keepView = pendingRender.keepView;
+    pendingRender = null;
     teardown();
     applyBaseMapConfig(payload.baseMapConfig);
 
@@ -1309,22 +1401,25 @@ ${MAP_APP_TOOLS_JS}
     loadingEl.style.display = 'none';
     requestSizeToFit();
 
-    // Camera: explicit camera takes precedence; otherwise auto-fit.
-    var camera = payload.camera || {};
-    if (camera.bounds) {
-      fitToBounds(camera.bounds);
-    } else if (camera.center) {
-      setTimeout(function() {
-        map.resize();
-        map.flyTo({
-          center: camera.center,
-          zoom: (typeof camera.zoom === 'number') ? camera.zoom : 12,
-          duration: 600
-        });
-      }, 60);
-    } else {
-      var bounds = bbox.bounds();
-      if (bounds) fitToBounds(bounds);
+    watchTilesets();
+    if (!keepView) {
+      var camera = payload.camera || {};
+      if (camera.bounds) {
+        fitToBounds(camera.bounds);
+      } else if (camera.center) {
+        fitTimer = setTimeout(function() {
+          map.resize();
+          map.flyTo({
+            center: camera.center,
+            zoom: (typeof camera.zoom === 'number') ? camera.zoom : 12,
+            duration: 600
+          });
+        }, 60);
+      } else {
+        var bounds = bbox.bounds();
+        if (bounds) fitToBounds(bounds);
+        else if (overlayLayers.some(function(layer) { return layer.tileset; })) pendingTilesetFit = true;
+      }
     }
 
     // Deferred large-geometry fetch.
@@ -1334,10 +1429,11 @@ ${MAP_APP_TOOLS_JS}
         function(rr) {
           var data = readResourceJson(rr);
           if (!data) return;
-          var src = map.getSource(payload.defer.layerId);
-          if (src && typeof src.setData === 'function') src.setData(data);
-          drawnLayers.forEach(function(layer) {
-            if (layer.id === payload.defer.layerId) layer.data = data;
+          overlayLayers.forEach(function(layer) {
+            if (layer.id !== payload.defer.layerId || layer.tileset) return;
+            var src = map.getSource(sourceIdOf(layer));
+            if (src && typeof src.setData === 'function') src.setData(data);
+            layer.data = data;
           });
         },
         function() { /* ignore — keep what we rendered inline */ }

@@ -5,42 +5,72 @@ import { z } from 'zod';
 
 /**
  * Input schema for `render_map_tool` — a `MapAppPayload` describing what to
- * draw. The LLM either passes through the `mapboxRender` field returned by any
- * Mapbox geo tool, or composes a payload from raw GeoJSON.
+ * draw. A call can combine payload refs, inline GeoJSON, published vector
+ * tileset layers and markers.
  *
  * Mirrors the runtime `MapAppPayload` type (src/utils/mapAppPayload.ts) but
  * declared as a Zod schema for input validation. The two MUST stay in sync.
  */
 
-const layerSchema = z.object({
-  id: z.string().describe('Unique layer/source id within the payload'),
-  type: z
-    .enum(['fill', 'line', 'circle', 'symbol'])
-    .describe('Mapbox GL layer type'),
-  data: z
-    .unknown()
-    .describe(
-      'GeoJSON Feature or FeatureCollection. Geometry must be one of: Point, LineString, Polygon, MultiPolygon. Coordinates are [longitude, latitude] order.'
-    ),
-  paint: z
-    .record(z.string(), z.unknown())
-    .optional()
-    .describe(
-      'Mapbox Style Spec paint object passed through to addLayer (e.g. { "line-color": "#3b82f6", "line-width": 5 })'
-    ),
-  layout: z
-    .record(z.string(), z.unknown())
-    .optional()
-    .describe(
-      'Mapbox Style Spec layout object (e.g. { "line-join": "round", "line-cap": "round" })'
-    ),
-  slot: z
-    .enum(['bottom', 'middle', 'top'])
-    .optional()
-    .describe(
-      'Placement relative to the base map\'s own layers. "bottom": below all basemap layers. "middle": above land/water but below roads, buildings, and labels — the usual choice for data-viz layers (isochrones, choropleths). "top": above all basemap layers except labels — the usual choice for routes and highlighted features. Omit to render above everything, including labels (prior default behavior).'
-    )
-});
+const layerSchema = z
+  .object({
+    id: z.string().min(1).describe('Unique layer ID within the payload'),
+    type: z
+      .enum(['fill', 'line', 'circle', 'symbol'])
+      .describe('Mapbox GL layer type'),
+    data: z
+      .unknown()
+      .optional()
+      .describe(
+        'GeoJSON Feature or FeatureCollection. Geometry must be one of: Point, LineString, Polygon, MultiPolygon. Coordinates are [longitude, latitude] order. Give this or tileset.'
+      ),
+    tileset: z
+      .string()
+      .regex(/^[a-zA-Z0-9-]{1,32}\.[a-zA-Z0-9_-]{1,32}$/)
+      .optional()
+      .describe(
+        "A published vector tileset to draw instead of data, as account.id, such as one of the user's tilesets. Needs sourceLayer."
+      ),
+    sourceLayer: z
+      .string()
+      .min(1)
+      .max(64)
+      .optional()
+      .describe(
+        'Layer name in the published tileset. If get_tileset_tool is available, use its recipe to look up names only when unpublished_changes is false.'
+      ),
+    filter: z
+      .array(z.unknown())
+      .optional()
+      .describe(
+        'Mapbox Style Spec filter expression, e.g. ["==", ["get", "kind"], "park"]'
+      ),
+    paint: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        'Mapbox Style Spec paint object passed through to addLayer (e.g. { "line-color": "#3b82f6", "line-width": 5 })'
+      ),
+    layout: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        'Mapbox Style Spec layout object (e.g. { "line-join": "round", "line-cap": "round" })'
+      ),
+    slot: z
+      .enum(['bottom', 'middle', 'top'])
+      .optional()
+      .describe(
+        'Placement relative to the base map\'s own layers. "bottom": below all basemap layers. "middle": above land/water but below roads, buildings, and labels — the usual choice for data-viz layers (isochrones, choropleths). "top": above all basemap layers except labels — the usual choice for routes and highlighted features. Omit to render above everything, including labels (prior default behavior).'
+      )
+  })
+  .refine(
+    (layer) => (layer.tileset ? layer.data === undefined : layer.data != null),
+    { message: 'Give GeoJSON data or a tileset. Omit data for tileset layers.' }
+  )
+  .refine((layer) => !layer.tileset || !!layer.sourceLayer, {
+    message: 'A tileset layer needs sourceLayer.'
+  });
 
 const markerSchema = z.object({
   coordinates: z
@@ -153,11 +183,8 @@ const baseMapConfigSchema = z
 
 export const RenderMapInputSchema = z.object({
   /**
-   * Preferred way to pass data from another Mapbox tool. Every geo tool
-   * stashes its map payload server-side and returns a short ref in
-   * `structuredContent.mapboxRender.ref` — pass that ref (or several, to merge
-   * multiple datasets onto one map) here. Avoids streaming thousands of
-   * coordinate pairs back through the model.
+   * Pass through any `structuredContent.mapboxRender.ref` values unchanged
+   * so the model can combine results without copying their coordinates.
    */
   payload_refs: z
     .array(z.string())
@@ -175,7 +202,7 @@ export const RenderMapInputSchema = z.object({
     .array(layerSchema)
     .optional()
     .describe(
-      'Inline layers to add to the map. Use this only when composing a payload from raw GeoJSON; for tool results, pass payload_refs instead.'
+      'Inline layers to add to the map: raw GeoJSON, or a layer of a published tileset. For other tool results, pass payload_refs instead.'
     ),
   markers: z
     .array(markerSchema)
@@ -190,7 +217,7 @@ export const RenderMapInputSchema = z.object({
   camera: cameraSchema
     .optional()
     .describe(
-      'Initial camera position. If omitted, the map auto-fits to the union of all data.'
+      'Initial camera position. By default the map fits inline GeoJSON and markers, falling back to tileset bounds when neither sets the view.'
     ),
   baseMapConfig: baseMapConfigSchema.optional(),
   baseStyle: z

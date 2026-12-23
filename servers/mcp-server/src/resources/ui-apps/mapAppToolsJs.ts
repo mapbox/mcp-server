@@ -26,7 +26,7 @@ export const MAP_APP_TOOLS_JS = `
   }
 
   function clearMap() {
-    errorEl.style.display = 'none';
+    clearError();
     stageRender({ layers: [], markers: [] });
   }
 
@@ -48,7 +48,7 @@ export const MAP_APP_TOOLS_JS = `
     },
     {
       name: 'redraw_map',
-      description: 'Redraw the open Mapbox map with anything render_map_tool can draw: routes, isochrones, search results, GeoJSON layers, markers. Takes exactly the same arguments as render_map_tool (payload_refs from other Mapbox tools, inline layers and markers, summary, baseStyle, baseMapConfig, showTraffic) and draws on this map instead of opening another. Like render_map_tool it replaces what is on the map, so pass again whatever should stay (for example the route ref together with new markers).',
+      description: 'Redraw the open Mapbox map with anything render_map_tool can draw: routes, isochrones, search results, GeoJSON layers, published tileset layers, markers. Takes exactly the same arguments as render_map_tool (payload_refs from other Mapbox tools, inline layers and markers, summary, baseStyle, baseMapConfig, showTraffic) and draws on this map instead of opening another. Like render_map_tool it replaces what is on the map, so pass again whatever should stay (for example the route ref together with new markers).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -72,9 +72,9 @@ export const MAP_APP_TOOLS_JS = `
             var first = result && Array.isArray(result.content) ? result.content[0] : null;
             var text = first && typeof first.text === 'string' ? first.text : '';
             if (!result || result.isError) throw new Error(text || 'render_map_tool failed.');
-            errorEl.style.display = 'none';
+            clearError();
             handleToolResult(result);
-            return text + ' Drawn on the open map.';
+            return text;
           });
       }
     },
@@ -96,7 +96,7 @@ export const MAP_APP_TOOLS_JS = `
         if (!q) throw new Error('query is required.');
         if (input.clear === true) clearMap();
         // A failed search leaves its error on the map; this one starts clean.
-        errorEl.style.display = 'none';
+        clearError();
         var center = map.getCenter();
         return selfFetchSearch({
           q: q,
@@ -169,6 +169,7 @@ export const MAP_APP_TOOLS_JS = `
           throw new Error('longitude (-180 to 180) and latitude (-90 to 90) are required.');
         }
         var zoom = typeof input.zoom === 'number' ? Math.max(0, Math.min(22, input.zoom)) : 12;
+        cancelPendingFit();
         map.flyTo({ center: [input.longitude, input.latitude], zoom: zoom, duration: 600 });
         return JSON.stringify({
           center: { longitude: input.longitude, latitude: input.latitude },

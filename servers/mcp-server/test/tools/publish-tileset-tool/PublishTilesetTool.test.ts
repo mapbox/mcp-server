@@ -150,6 +150,12 @@ describe('PublishTilesetTool', () => {
     expect(textOf(result)).toContain(
       'Job job1 published version v2 of `penny.trees`. It used 12.1 CU.'
     );
+    expect(textOf(result)).toContain(
+      'If this is a vector tileset and the user wants to see it on a map'
+    );
+    expect(textOf(result)).toContain('use render_map_tool if available');
+    expect(textOf(result)).toContain('tileset penny.trees');
+    expect(textOf(result)).toContain('redraw_map');
   });
 
   it('checks the job once after chat approval with wait_seconds set to 0', async () => {
@@ -190,6 +196,7 @@ describe('PublishTilesetTool', () => {
     );
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('failed: source too large');
+    expect(textOf(result)).not.toContain('render_map_tool');
     expect(textOf(result)).not.toContain('previous version');
   });
 
