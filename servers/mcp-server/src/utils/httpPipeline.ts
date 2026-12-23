@@ -176,6 +176,41 @@ export class RetryPolicy implements HttpPolicy {
   }
 }
 
+/**
+ * Longest a single attempt may take, response body included. fetch has no
+ * timeout of its own, so an API that accepts the connection and never answers
+ * (or stops mid-body) would otherwise hold the tool call open indefinitely.
+ */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
+
+/**
+ * Aborts each attempt after `timeoutMs`. A caller's own signal (such as a
+ * tool's call budget) still applies; whichever fires first wins. Sits inside
+ * the RetryPolicy, so every retry gets a fresh timeout.
+ */
+export class TimeoutPolicy implements HttpPolicy {
+  id: string;
+
+  constructor(
+    private timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
+    id?: string
+  ) {
+    this.id = id ?? createRandomId('timeout-');
+  }
+
+  async handle(
+    input: string | URL | Request,
+    init: RequestInit,
+    next: HttpRequest
+  ): Promise<Response> {
+    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const signal = init.signal
+      ? AbortSignal.any([init.signal, timeout])
+      : timeout;
+    return next(input, { ...init, signal });
+  }
+}
+
 export class TracingPolicy implements HttpPolicy {
   id: string;
 
@@ -240,6 +275,9 @@ pipeline.usePolicy(
   UserAgentPolicy.fromVersionInfo(versionInfo, 'system-user-agent-policy')
 );
 pipeline.usePolicy(new RetryPolicy(3, 200, 2000, 'system-retry-policy'));
+pipeline.usePolicy(
+  new TimeoutPolicy(DEFAULT_REQUEST_TIMEOUT_MS, 'system-timeout-policy')
+);
 pipeline.usePolicy(new TracingPolicy('system-tracing-policy'));
 
 export const httpRequest = pipeline.execute.bind(pipeline);

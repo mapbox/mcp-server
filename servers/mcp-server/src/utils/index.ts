@@ -19,13 +19,19 @@
  *
  * @example Creating a custom pipeline
  * ```typescript
- * import { HttpPipeline, UserAgentPolicy, RetryPolicy } from '@mapbox/mcp-server/utils';
+ * import {
+ *   HttpPipeline,
+ *   UserAgentPolicy,
+ *   RetryPolicy,
+ *   TimeoutPolicy
+ * } from '@mapbox/mcp-server/utils';
  * import { DirectionsTool } from '@mapbox/mcp-server/tools';
  *
  * // Create a custom pipeline with your own policies
  * const pipeline = new HttpPipeline();
  * pipeline.usePolicy(new UserAgentPolicy('MyApp/1.0.0'));
  * pipeline.usePolicy(new RetryPolicy(5, 300, 3000)); // More aggressive retry
+ * pipeline.usePolicy(new TimeoutPolicy(30_000)); // Per attempt, after RetryPolicy
  *
  * const tool = new DirectionsTool({ httpRequest: pipeline.execute.bind(pipeline) });
  * ```
@@ -39,7 +45,9 @@ export {
   HttpPipeline,
   UserAgentPolicy,
   RetryPolicy,
+  TimeoutPolicy,
   TracingPolicy,
+  DEFAULT_REQUEST_TIMEOUT_MS,
   type HttpPolicy
 } from './httpPipeline.js';
 
