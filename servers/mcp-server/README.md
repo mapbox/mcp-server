@@ -628,7 +628,7 @@ In-app approval and the request to publish or delete share a 45-second limit fro
 
 For vector tilesets in production, results can link to [Data Workbench](https://docs.mapbox.com/console-tools/data-workbench/) to preview changes, edit features or the recipe, and check the Jobs tab. If the outcome of a publish request is unclear, use `get_tileset_tool` to check the latest job and any running publish before trying again.
 
-`render_map_tool` draws a published tileset: give a layer `tileset` and `sourceLayer` in place of `data`.
+`render_map_tool` draws a published vector tileset when you give a layer `tileset` and `sourceLayer` in place of `data`.
 
 **Requirements**: listing needs `tilesets:list`. Reading a tileset or job, and quoting, need `tilesets:read` and `datasources:read`. Creating, changing the recipe, publishing and deleting need `tilesets:write` and `datasources:read`; adding layers to a recipe also needs `tilesets:read`.
 

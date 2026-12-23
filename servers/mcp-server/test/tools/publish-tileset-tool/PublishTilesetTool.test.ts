@@ -150,7 +150,9 @@ describe('PublishTilesetTool', () => {
     expect(textOf(result)).toContain(
       'Job job1 published version v2 of `penny.trees`. It used 12.1 CU.'
     );
-    expect(textOf(result)).toContain('If the user wants to see this on a map');
+    expect(textOf(result)).toContain(
+      'If this is a vector tileset and the user wants to see it on a map'
+    );
     expect(textOf(result)).toContain(
       'render_map_tool with tileset penny.trees'
     );

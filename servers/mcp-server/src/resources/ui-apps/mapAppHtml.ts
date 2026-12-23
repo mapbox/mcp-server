@@ -131,6 +131,7 @@ export function renderMapAppHtml(params: {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     color: var(--ui-error-text); background: var(--ui-error-bg); border-radius: 8px;
     padding: 20px; max-width: 400px; text-align: center; z-index: 10;
+    max-height: 75%; overflow: auto; white-space: pre-line; overflow-wrap: anywhere;
   }
   .marker-badge {
     width: 28px; height: 28px; border-radius: 50%;
@@ -261,9 +262,7 @@ ${initialDataScript}
   var map = null;
   var mapLoaded = false;
   var pendingPayload = null;
-  // Tracks which base style the map is currently constructed with, so a
-  // later render() can detect a baseStyle change and switch via setStyle()
-  // -- the style is otherwise only ever set once, at construction time.
+  var pendingStyleRender = null;
   var currentBaseStyleId = 'standard';
   var currentDisplayMode = 'inline';
 
@@ -677,6 +676,9 @@ ${MAP_APP_TOOLS_JS}
 
   var errorSource;
   function showError(message, source) {
+    if (source === 'overlay' && errorSource === 'overlay') {
+      message = errorEl.textContent + '\\n' + message;
+    }
     errorSource = source;
     loadingEl.style.display = 'none';
     errorEl.textContent = message;
@@ -691,7 +693,8 @@ ${MAP_APP_TOOLS_JS}
 
   // --- Renderer -------------------------------------------------------------
   function teardown() {
-    cancelPendingFit();
+    pendingStyleRender = null;
+    clearScheduledFit();
     stopTilesetWatch();
     clearError();
     overlayLayers.forEach(function(layer) {
@@ -957,23 +960,28 @@ ${MAP_APP_TOOLS_JS}
     syncToggleButtons();
   }
 
-  // Switches the base style, then runs afterLoad once the new style is up.
-  function switchBaseStyle(styleId, afterLoad) {
-    stopTilesetWatch();
+  // Keep watching the current sources until GL JS actually replaces the
+  // style. A failed style request leaves the original map in place.
+  function switchBaseStyle(styleId) {
     currentBaseStyleId = styleId;
     syncToggleButtons();
     map.setStyle('mapbox://styles/mapbox/' + styleId);
-    map.once('style.load', afterLoad);
+    map.once('style.load', onStyleLoad);
   }
 
-  // Restore the overlays and resume any initial fit still waiting for TileJSON.
-  function restoreOverlays() {
+  function onStyleLoad() {
+    if (pendingStyleRender) {
+      renderBody(pendingStyleRender.payload, pendingStyleRender.keepView);
+      return;
+    }
+
+    // A button switch keeps the overlays and any fit still waiting for TileJSON.
+    stopTilesetWatch();
     if (errorSource === 'overlay') clearError();
     applyBaseMapConfig(currentBaseMapConfig);
     overlayLayers.forEach(function(layer) {
       if (!map.getLayer(layer.id)) drawLayer(layer);
     });
-    stopTilesetWatch();
     watchTilesets();
     if (trafficOn) addTrafficLayer();
   }
@@ -981,8 +989,7 @@ ${MAP_APP_TOOLS_JS}
   function toggleSatellite() {
     if (!map || !mapLoaded) return;
     switchBaseStyle(
-      currentBaseStyleId === 'standard-satellite' ? 'standard' : 'standard-satellite',
-      restoreOverlays
+      currentBaseStyleId === 'standard-satellite' ? 'standard' : 'standard-satellite'
     );
   }
 
@@ -1237,14 +1244,19 @@ ${MAP_APP_TOOLS_JS}
   }
 
   var fitTimer;
+  // A pan or move_map also takes priority over a render waiting for style.load.
   function cancelPendingFit() {
+    if (pendingStyleRender) pendingStyleRender.keepView = true;
+    clearScheduledFit();
+  }
+
+  function clearScheduledFit() {
     clearTimeout(fitTimer);
-    // A newer camera choice takes priority, but keep watching for load errors.
     pendingTilesetFit = false;
   }
 
   function fitToBounds(bounds) {
-    cancelPendingFit();
+    clearScheduledFit();
     fitTimer = setTimeout(function() {
       map.resize();
       map.fitBounds(bounds, {
@@ -1259,10 +1271,6 @@ ${MAP_APP_TOOLS_JS}
     }, 60);
   }
 
-  // Adds a follow-up payload's layers/markers on top of what's already on
-  // the map (does NOT teardown first) and refits to include the new
-  // content. Used once a self-fetched layer (e.g. a directions route)
-  // resolves after the initial render.
   // Search Box errors carry an object, {"message":{"error":"Invalid
   // proximity provided..."}}, where the other APIs carry a string; showing
   // the object printed "[object Object]".
@@ -1347,6 +1355,8 @@ ${MAP_APP_TOOLS_JS}
     map.on('error', tilesetWatch.onError);
   }
 
+  // Add layers and markers to the current map and refit when self-fetched
+  // content such as a directions route arrives after the initial render.
   function mergeAdditionalPayload(payload) {
     if (!map) return;
     var bbox = bboxAccumulator();
@@ -1377,23 +1387,18 @@ ${MAP_APP_TOOLS_JS}
 
   function render(payload) {
     if (!map) return;
-    // baseStyle is only otherwise applied at map-construction time (see
-    // initMap()) -- MapAppUIResource never seeds initial-data server-side,
-    // so every real render_map_tool call arrives here instead. Without this
-    // check, a later call passing baseStyle: "standard-satellite" would be
-    // silently ignored and the map would stay on whatever style it was
-    // constructed with (always "standard" in practice).
     var desiredBaseStyleId = payload.baseStyle === 'standard-satellite'
       ? 'standard-satellite'
       : (payload.baseStyle === 'standard' ? 'standard' : null);
     if (desiredBaseStyleId && desiredBaseStyleId !== currentBaseStyleId) {
-      switchBaseStyle(desiredBaseStyleId, function() { renderBody(payload); });
+      pendingStyleRender = { payload: payload, keepView: false };
+      switchBaseStyle(desiredBaseStyleId);
       return;
     }
     renderBody(payload);
   }
 
-  function renderBody(payload) {
+  function renderBody(payload, keepView) {
     teardown();
     applyBaseMapConfig(payload.baseMapConfig);
 
@@ -1418,23 +1423,24 @@ ${MAP_APP_TOOLS_JS}
     requestSizeToFit();
 
     watchTilesets();
-    // Camera: explicit camera takes precedence; otherwise auto-fit.
-    var camera = payload.camera || {};
-    if (camera.bounds) {
-      fitToBounds(camera.bounds);
-    } else if (camera.center) {
-      setTimeout(function() {
-        map.resize();
-        map.flyTo({
-          center: camera.center,
-          zoom: (typeof camera.zoom === 'number') ? camera.zoom : 12,
-          duration: 600
-        });
-      }, 60);
-    } else {
-      var bounds = bbox.bounds();
-      if (bounds) fitToBounds(bounds);
-      else if (overlayLayers.some(function(layer) { return layer.tileset; })) pendingTilesetFit = true;
+    if (!keepView) {
+      var camera = payload.camera || {};
+      if (camera.bounds) {
+        fitToBounds(camera.bounds);
+      } else if (camera.center) {
+        fitTimer = setTimeout(function() {
+          map.resize();
+          map.flyTo({
+            center: camera.center,
+            zoom: (typeof camera.zoom === 'number') ? camera.zoom : 12,
+            duration: 600
+          });
+        }, 60);
+      } else {
+        var bounds = bbox.bounds();
+        if (bounds) fitToBounds(bounds);
+        else if (overlayLayers.some(function(layer) { return layer.tileset; })) pendingTilesetFit = true;
+      }
     }
 
     // Deferred large-geometry fetch.

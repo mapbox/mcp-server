@@ -3,7 +3,7 @@
 ### Features
 
 - **Tilesets from datasources (#371).** Seven tools use the Tilesets API v2. Use `list_tilesets_tool` and `get_tileset_tool` to inspect tilesets. `create_tileset_tool` takes a full MTS recipe or one layer per datasource following its `main` branch at zooms 0–12 by default. `update_tileset_recipe_tool` with `add: true` keeps existing layers. `publish_tileset_tool` estimates compute usage in CU and asks for approval before publishing. If the form is unavailable, fails or times out, approve in chat and call again with the `quote_id`. The quote and `get_tileset_tool` warn about running publishes. Check a job by ID with `get_tileset_job_tool`. `delete_tileset_tool` requires in-app approval on clients that support forms. Only clients without form support receive a `confirmation_id` for chat approval. If a change may have taken effect despite an error, the tool directs you to `get_tileset_tool` before retrying.
-- **Draw a tileset on the map (#372).** A `render_map_tool` layer can name a published vector tileset and its `sourceLayer` instead of carrying GeoJSON, with an optional `filter`. The map fits to the tileset's bounds when nothing else sets the view.
+- **Draw a tileset on the map (#372).** A `render_map_tool` layer can name a published vector tileset and its `sourceLayer` instead of carrying GeoJSON, with an optional `filter`. The map fits to the tileset's bounds unless you set the view or move the map while it loads. If several layers fail, the map shows each error.
 
 ## 0.20.1 - 2026-12-22
 

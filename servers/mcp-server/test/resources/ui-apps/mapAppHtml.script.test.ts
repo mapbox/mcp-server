@@ -51,6 +51,8 @@ function loadScriptSandbox(options?: {
   hostCapabilities?: Record<string, unknown>;
   /** The host exposes WebMCP (document.modelContext). */
   webMcp?: boolean;
+  /** Keep the original style until the test calls finishStyleLoad(). */
+  deferStyleLoad?: boolean;
   /** The system's prefers-color-scheme: dark, when set. */
   systemDark?: boolean;
 }) {
@@ -159,9 +161,15 @@ function loadScriptSandbox(options?: {
   const markerConstructorCalls: Array<Record<string, unknown>> = [];
   const setStyleCalls: string[] = [];
   const fitBoundsCalls: Array<{ padding: Record<string, number> }> = [];
-  // What's currently on the style, like GL JS: setStyle() drops it all.
   const styleSources: Record<string, Record<string, unknown>> = {};
   const styleLayers: Record<string, Record<string, unknown>> = {};
+  let onStyleLoad: () => void;
+  function finishStyleLoad() {
+    // A failed style request leaves the old sources and layers in place.
+    for (const id of Object.keys(styleSources)) delete styleSources[id];
+    for (const id of Object.keys(styleLayers)) delete styleLayers[id];
+    onStyleLoad();
+  }
   const controls: FakeElement[] = [];
   const topLeftCorner = fakeElement();
   // Like a browser's ResizeObserver: the test calls resizeObserved() where
@@ -205,16 +213,13 @@ function loadScriptSandbox(options?: {
     off: (event: string, cb: (e?: unknown) => void) => {
       mapHandlers[event] = (mapHandlers[event] ?? []).filter((h) => h !== cb);
     },
-    // Mirrors GL JS's setStyle(...) followed by a 'style.load' event once
-    // the new style is ready -- fired synchronously here since the test
-    // sandbox doesn't need to simulate the real network round-trip.
     once: (event: string, cb: () => void) => {
-      if (event === 'style.load') cb();
+      if (event !== 'style.load') return;
+      onStyleLoad = cb;
+      if (!options?.deferStyleLoad) finishStyleLoad();
     },
     setStyle: (styleUrl: string) => {
       setStyleCalls.push(styleUrl);
-      for (const id of Object.keys(styleSources)) delete styleSources[id];
-      for (const id of Object.keys(styleLayers)) delete styleLayers[id];
     },
     addSource: (id: string, source: Record<string, unknown>) => {
       styleSources[id] = source;
@@ -470,6 +475,7 @@ function loadScriptSandbox(options?: {
     mapConstructorCalls,
     markerConstructorCalls,
     setStyleCalls,
+    finishStyleLoad,
     styleSources,
     styleLayers,
     controls,
@@ -1390,7 +1396,12 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
       ],
       expect.anything()
     );
-    expect(sandbox.errorEl?.textContent).toContain('has no layer wrong');
+    expect(sandbox.errorEl?.textContent).toContain(
+      'penny.trees has no layer missing'
+    );
+    expect(sandbox.errorEl?.textContent).toContain(
+      'penny.roads has no layer wrong'
+    );
   });
 
   it.each([
@@ -1576,21 +1587,73 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     expect(fit).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a user pan while the Satellite style is loading', () => {
+  it('keeps a user pan while the Satellite button switches style', () => {
     vi.useFakeTimers();
-    const sandbox = loadScriptSandbox();
+    const sandbox = loadScriptSandbox({ deferStyleLoad: true });
     sendPayload(sandbox, { layers: [treesLayer('oaks', 'trees')] });
-    sandbox.map.once = (_, onLoad) => {
-      sandbox.fireMapEvent('movestart', {
-        originalEvent: { type: 'mousemove' }
-      });
-      onLoad();
-    };
     buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('movestart', { originalEvent: { type: 'mousemove' } });
+    sandbox.finishStyleLoad();
     sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
     sandbox.fireMapEvent('sourcedata', metadata);
     vi.advanceTimersByTime(80);
     expect(sandbox.fitBoundsCalls).toHaveLength(0);
+  });
+
+  it.each(['pan', 'move_map', 'resize'])(
+    'handles %s while a tool-requested Satellite style loads',
+    async (action) => {
+      vi.useFakeTimers();
+      const sandbox = loadScriptSandbox({ webMcp: true, deferStyleLoad: true });
+      sendPayload(sandbox, {
+        baseStyle: 'standard-satellite',
+        layers: [treesLayer('oaks', 'trees')]
+      });
+      if (action === 'move_map') {
+        await sandbox.webMcpTools.move_map.execute({
+          longitude: -77,
+          latitude: 38
+        });
+      } else {
+        sandbox.fireMapEvent('movestart', {
+          originalEvent: { type: action === 'pan' ? 'mousemove' : 'resize' }
+        });
+      }
+      sandbox.finishStyleLoad();
+      sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+      sandbox.fireMapEvent('sourcedata', metadata);
+      vi.advanceTimersByTime(80);
+      expect(sandbox.fitBoundsCalls).toHaveLength(action === 'resize' ? 1 : 0);
+    }
+  );
+
+  it('keeps a newer redraw when an earlier style request finishes', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({ deferStyleLoad: true });
+    sendPayload(sandbox, {
+      baseStyle: 'standard-satellite',
+      layers: [treesLayer('oaks', 'trees')]
+    });
+    sendPayload(sandbox, { layers: [routeLayer] });
+    sandbox.finishStyleLoad();
+    expect(Object.keys(sandbox.styleLayers)).toEqual(['route']);
+  });
+
+  it('keeps the original tileset fit and errors if the Satellite request fails', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({ deferStyleLoad: true });
+    sendPayload(sandbox, {
+      layers: [treesLayer('oaks', 'trees'), treesLayer('parks', 'missing')]
+    });
+    buttons(sandbox).satellite.__fireClick();
+    sandbox.fireMapEvent('error', { error: new Error('Style unavailable') });
+
+    sandbox.styleSources[metadata.sourceId].vectorLayerIds = ['trees'];
+    sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+    sandbox.fireMapEvent('sourcedata', metadata);
+    vi.advanceTimersByTime(80);
+    expect(sandbox.fitBoundsCalls).toHaveLength(1);
+    expect(sandbox.errorEl?.textContent).toContain('has no layer missing');
   });
 
   it('reapplies the base map config after the Satellite button switches style', () => {

@@ -96,16 +96,16 @@ export function buildMapboxRenderField(
 
 /**
  * Keep map guidance conditional. Include the literal payload ref in the
- * visible text so the model can copy it. Published tilesets use a layer.
+ * visible text so the model can copy it. Published vector tilesets use a layer.
  */
 export function renderHint(source: string | { tileset: string }): string {
   const instruction =
     typeof source === 'string'
-      ? `pass this ref unchanged to render_map_tool (not static_map_image_tool):\n` +
+      ? `If the user wants to see this on a map, pass this ref unchanged to render_map_tool (not static_map_image_tool):\n` +
         `   render_map_tool({ "payload_refs": ["${source}"] })`
-      : `call render_map_tool with tileset ${source.tileset} and a sourceLayer from the latest published version.`;
+      : `If this is a vector tileset and the user wants to see it on a map, call render_map_tool with tileset ${source.tileset} and a sourceLayer from the latest published version.`;
   return (
-    `\n\nIf the user wants to see this on a map, ${instruction}\n` +
+    `\n\n${instruction}\n` +
     // In ChatGPT the map stays open next to the chat; a second
     // render_map_tool call would open a second one beside it.
     `In ChatGPT Desktop, if a Mapbox map is already open next to the chat, call its redraw_map tool with the same arguments instead, so that map is updated.`
