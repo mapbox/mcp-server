@@ -117,7 +117,6 @@ import {
   centroid,
   distance,
   midpoint,
-  pointsWithinPolygon,
   simplify,
 
   // API tools (HTTP pre-configured)
@@ -132,10 +131,7 @@ import {
   report,
   reverseGeocode,
   searchAndGeocode,
-  staticMapImage,
-
-  // Utility tools
-  version
+  staticMapImage
 } from '@mapbox/mcp-server/tools';
 ```
 
@@ -153,11 +149,11 @@ import {
   CentroidTool,
   DistanceTool,
   MidpointTool,
-  PointsWithinPolygonTool,
   SimplifyTool,
 
   // API tools
   CategorySearchTool,
+  DeleteTilesetTool,
   DirectionsTool,
   IsochroneTool,
   MapMatchingTool,
@@ -165,10 +161,7 @@ import {
   OptimizationTool,
   ReverseGeocodeTool,
   SearchAndGeocodeTool,
-  StaticMapImageTool,
-
-  // Utility tools
-  VersionTool
+  StaticMapImageTool
 } from '@mapbox/mcp-server/tools';
 ```
 
@@ -338,11 +331,14 @@ Full TypeScript support is included:
 
 ```typescript
 import type {
-  ToolInstance,
+  DeleteConfirmationStore,
+  ToolInstance
+} from '@mapbox/mcp-server/tools';
+import type {
   HttpRequest,
   TracedRequestInit,
   HttpPolicy
-} from '@mapbox/mcp-server/tools';
+} from '@mapbox/mcp-server/utils';
 import type { ResourceInstance } from '@mapbox/mcp-server/resources';
 import type { PromptInstance } from '@mapbox/mcp-server/prompts';
 ```
@@ -395,6 +391,44 @@ await server.connect(transport);
 - `publishJsonSchema2020(server)`: deprecated no-op. MCP SDK v1 published tool schemas as draft-07 and this converted them; SDK v2 publishes 2020-12 itself, so the call can be removed.
 
 The tools and resources are built against MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), so `installTo` needs a v2 `McpServer`. A v1 `McpServer` from `@modelcontextprotocol/sdk` won't work.
+
+### Sharing delete confirmations across instances
+
+By default, `delete_tileset_tool` keeps pending chat confirmations in memory. If the two calls can reach different instances, configure the same `DeleteConfirmationStore` on each instance. Call `withSharedConfirmations(tools, store)` once per process with your existing list of enabled tools. Install the returned tools on each MCP server with `tool.installTo(server)`. Keep your existing resource registrations.
+
+```typescript
+import {
+  DeleteTilesetTool,
+  type DeleteConfirmationStore,
+  type ToolInstance
+} from '@mapbox/mcp-server/tools';
+import { httpRequest } from '@mapbox/mcp-server/utils';
+
+function withSharedConfirmations(
+  tools: readonly ToolInstance[],
+  confirmationStore: DeleteConfirmationStore
+) {
+  const deletion = new DeleteTilesetTool({ httpRequest, confirmationStore });
+  return tools.map((tool) => (tool.name === deletion.name ? deletion : tool));
+}
+```
+
+Sharing the store lets servers exchange confirmation IDs. Each delete call still needs the client's capabilities. With MCP TypeScript SDK 2.4.0, the available confirmation method depends on how the server handles requests.
+
+| Connection                                                     | Clients with form support | Clients without forms, including URL-only clients |
+| -------------------------------------------------------------- | ------------------------- | ------------------------------------------------- |
+| 2025 protocol with a session                                   | Approve in the app        | Confirm in chat                                   |
+| 2025 protocol through the default stateless `createMcpHandler` | Blocked                   | Blocked                                           |
+| 2026-07-28 through `createMcpHandler` or `serveStdio`          | Blocked                   | Confirm in chat                                   |
+
+On the stateless 2025 path, the server handling the tool call lacks the capabilities sent during `initialize`. The 2026-07-28 protocol carries them on each request, but the SDK's `elicitInput` method cannot show a form on that path. A bare `elicitation: {}` counts as form support. Use a 2025 session for in-app approval. Calling `run()` without installing the tool on an MCP server also blocks deletion.
+
+The store receives an opaque key bound to the tileset, access token and confirmation ID.
+
+- `save(key, ttlSeconds)` must set the expiry (300 seconds) and return `true` only after saving the key.
+- `consume(key)` must check expiry and remove the key in one atomic operation. Return `true` only to the caller that removed an unexpired key. Return `false` for a missing or expired key and throw on a store failure. For stores with delayed TTL cleanup, such as DynamoDB, include `expiresAt > now` in the delete condition.
+
+Store operations share the 45-second tool deadline. If the store fails or times out, the tool stops without deleting the tileset. The server logs the operation and omits the key and backend error details. Caller cancellation stops the wait without a warning.
 
 ### Directions routes by reference
 

@@ -3,12 +3,18 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/client';
-import { InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
+import {
+  CLIENT_CAPABILITIES_META_KEY,
+  InMemoryTransport,
+  McpServer,
+  PROTOCOL_VERSION_META_KEY
+} from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DeleteTilesetTool } from '../../../src/tools/delete-tileset-tool/DeleteTilesetTool.js';
 import { PublishTilesetTool } from '../../../src/tools/publish-tileset-tool/PublishTilesetTool.js';
-import { textOf } from '../../utils/resultTestUtils.js';
-import { routes, TILESET, token } from './tilesetRoutes.js';
+import { structuredOf, textOf } from '../../utils/resultTestUtils.js';
+import { routes, TILESET, token, withToken } from './tilesetRoutes.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -121,4 +127,63 @@ it('uses the remaining call time for the billed POST after approval', async () =
   );
   expect(calls()).toContain(`POST ${TILESET}/publish`);
   expect(textOf(result)).toContain('get_tileset_tool before publishing again');
+});
+
+it('uses per-request capabilities after serveStdio negotiates 2026-07-28', async () => {
+  const { httpRequest, calls } = routes({
+    [`DELETE ${TILESET}`]: { status: 204 }
+  });
+  const tool = new DeleteTilesetTool({ httpRequest });
+  const server = new McpServer({ name: 'server', version: '1.0.0' });
+  tool.installTo(server);
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const handle = serveStdio(() => server, { transport: st });
+  const client = new Client(
+    { name: 'client', version: '1.0.0' },
+    { versionNegotiation: { mode: 'auto' } }
+  );
+  vi.stubEnv('MAPBOX_ACCESS_TOKEN', token);
+  try {
+    await client.connect(ct);
+    expect(client.getNegotiatedProtocolVersion()).toBe('2026-07-28');
+    const name = tool.name;
+    const first = await client.callTool({
+      name,
+      arguments: { tileset: 'trees' }
+    });
+    const { confirmation_id } = structuredOf<{ confirmation_id: string }>(
+      first
+    );
+    expect(confirmation_id).toEqual(expect.any(String));
+    expect(calls()).toEqual([]);
+    await client.callTool({
+      name,
+      arguments: { tileset: 'trees', confirmation_id }
+    });
+    expect(calls()).toEqual([`DELETE ${TILESET}`]);
+  } finally {
+    await client.close();
+    await handle.close();
+  }
+});
+
+it('ignores a claimed protocol revision on a server without negotiated capabilities', async () => {
+  const { httpRequest } = routes({});
+  const tool = new DeleteTilesetTool({ httpRequest });
+  tool.installTo(new McpServer({ name: 'stateless', version: '1.0.0' }));
+  const result = await tool.run(
+    { tileset: 'trees' },
+    {
+      ...withToken,
+      mcpReq: {
+        ...withToken.mcpReq,
+        envelope: {
+          [PROTOCOL_VERSION_META_KEY]: '2026-07-28',
+          [CLIENT_CAPABILITIES_META_KEY]: {}
+        }
+      }
+    }
+  );
+  expect(result.isError).toBe(true);
+  expect(result.structuredContent).toBeUndefined();
 });

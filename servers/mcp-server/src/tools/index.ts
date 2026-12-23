@@ -36,6 +36,10 @@ export { BufferTool } from './buffer-tool/BufferTool.js';
 export { CategoryListTool } from './category-list-tool/CategoryListTool.js';
 export { CategorySearchTool } from './category-search-tool/CategorySearchTool.js';
 export { CentroidTool } from './centroid-tool/CentroidTool.js';
+export {
+  DeleteTilesetTool,
+  type DeleteConfirmationStore
+} from './delete-tileset-tool/DeleteTilesetTool.js';
 export { DirectionsTool } from './directions-tool/DirectionsTool.js';
 export { DistanceTool } from './distance-tool/DistanceTool.js';
 export { IsochroneTool } from './isochrone-tool/IsochroneTool.js';
