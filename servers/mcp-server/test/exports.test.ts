@@ -144,6 +144,7 @@ describe('Package exports', () => {
         HttpPipeline,
         UserAgentPolicy,
         RetryPolicy,
+        TimeoutPolicy,
         TracingPolicy,
         systemHttpPipeline
       } = await import('../src/utils/index.js');
@@ -151,6 +152,7 @@ describe('Package exports', () => {
       expect(HttpPipeline).toBeDefined();
       expect(UserAgentPolicy).toBeDefined();
       expect(RetryPolicy).toBeDefined();
+      expect(TimeoutPolicy).toBeDefined();
       expect(TracingPolicy).toBeDefined();
       expect(systemHttpPipeline).toBeDefined();
     });

@@ -6,7 +6,9 @@ import {
   RetryPolicy,
   HttpPipeline,
   UserAgentPolicy,
-  TracingPolicy
+  TracingPolicy,
+  TimeoutPolicy,
+  systemHttpPipeline
 } from '../../src/utils/httpPipeline.js';
 import type { Mock } from 'vitest';
 import * as traceApi from '@opentelemetry/api';
@@ -615,6 +617,96 @@ describe('HttpPipeline', () => {
     it('uses provided ID when specified', () => {
       const tracingPolicy = new TracingPolicy('custom-tracing-id');
       expect(tracingPolicy.id).toBe('custom-tracing-id');
+    });
+  });
+
+  describe('TimeoutPolicy', () => {
+    /** A fetch that never answers until its signal aborts, like a stalled API. */
+    function stalledFetch(): Mock {
+      return vi.fn(
+        (_input: string | URL | Request, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(init.signal!.reason)
+            );
+          })
+      );
+    }
+
+    it('aborts an attempt that gets no answer', async () => {
+      const mockFetch = stalledFetch();
+      const pipeline = new HttpPipeline(mockFetch as unknown as typeof fetch);
+      pipeline.usePolicy(new TimeoutPolicy(50));
+
+      const started = Date.now();
+      await expect(pipeline.execute('http://test', {})).rejects.toMatchObject({
+        name: 'TimeoutError'
+      });
+      expect(Date.now() - started).toBeLessThan(2000);
+    });
+
+    it('aborts a response body that stops arriving', async () => {
+      const pipeline = new HttpPipeline(
+        async (_input: string | URL | Request, init?: RequestInit) => {
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"features":'));
+              init?.signal?.addEventListener('abort', () =>
+                controller.error(init.signal!.reason)
+              );
+            }
+          });
+          return new Response(body, { status: 200 });
+        }
+      );
+      pipeline.usePolicy(new TimeoutPolicy(50));
+
+      const response = await pipeline.execute('http://test', {});
+      await expect(response.json()).rejects.toMatchObject({
+        name: 'TimeoutError'
+      });
+    });
+
+    it("keeps the caller's own signal", async () => {
+      const mockFetch = stalledFetch();
+      const pipeline = new HttpPipeline(mockFetch as unknown as typeof fetch);
+      pipeline.usePolicy(new TimeoutPolicy(60_000));
+
+      const controller = new AbortController();
+      const pending = pipeline.execute('http://test', {
+        signal: controller.signal
+      });
+      controller.abort(new Error('cancelled by caller'));
+
+      await expect(pending).rejects.toThrow('cancelled by caller');
+    });
+
+    it('gives each retry a fresh timeout', async () => {
+      const signals: AbortSignal[] = [];
+      const pipeline = new HttpPipeline(
+        async (_input: string | URL | Request, init?: RequestInit) => {
+          signals.push(init!.signal!);
+          return new Response(null, { status: signals.length < 3 ? 503 : 200 });
+        }
+      );
+      pipeline.usePolicy(new RetryPolicy(3, 1, 10));
+      pipeline.usePolicy(new TimeoutPolicy(60_000));
+
+      const response = await pipeline.execute('http://test', {});
+
+      expect(response.status).toBe(200);
+      expect(new Set(signals).size).toBe(3);
+    });
+
+    it('is part of the default pipeline, inside the retry policy', () => {
+      const ids = systemHttpPipeline.listPolicies().map((p) => p.id);
+      expect(ids.indexOf('system-timeout-policy')).toBeGreaterThan(
+        ids.indexOf('system-retry-policy')
+      );
+    });
+
+    it('generates automatic ID if not provided', () => {
+      expect(new TimeoutPolicy().id).toMatch(/^timeout-\d+-[a-z0-9]+$/);
     });
   });
 });
