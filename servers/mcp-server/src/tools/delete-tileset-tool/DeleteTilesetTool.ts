@@ -35,7 +35,10 @@ const CONFIRMATION_MINUTES = 5;
 export interface DeleteConfirmationStore {
   /** Save an opaque marker for ttlSeconds. Return true only after it is stored. */
   save(key: string, ttlSeconds: number): Promise<boolean>;
-  /** Atomically remove the marker. Only the caller that removed a live key returns true. */
+  /**
+   * Check expiry and remove the marker atomically.
+   * Return true only for the caller that removed an unexpired marker.
+   */
   consume(key: string): Promise<boolean>;
 }
 
@@ -56,6 +59,26 @@ const localConfirmations: DeleteConfirmationStore = {
   }
 };
 
+/** Stop waiting for the store at the same deadline as the DELETE. */
+async function waitForStore(
+  signal: AbortSignal,
+  operation: () => Promise<boolean>
+): Promise<boolean | undefined> {
+  if (signal.aborted) return;
+  const stopped = Promise.withResolvers<undefined>();
+  const onAbort = () => stopped.resolve(undefined);
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    const ok = await Promise.race([operation(), stopped.promise]);
+    return signal.aborted ? undefined : ok;
+  } catch {
+    // Store errors can contain private connection details.
+    return undefined;
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 /** Delete a tileset after in-app approval or a single-use chat confirmation. */
 export class DeleteTilesetTool extends MapboxApiBasedTool<
   typeof DeleteTilesetInputSchema,
@@ -65,8 +88,8 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
   description =
     "Deletes one of the user's tilesets, which stops its daily hosting charge. Maps and styles using it stop " +
     "showing it, and it can't be undone. Its datasources are kept. Delete only when the user asked to. " +
-    'Clients with form support require in-app approval. Otherwise, name the tileset in chat and call again ' +
-    'with the returned confirmation_id only after the user agrees.';
+    'Clients with form support require in-app approval. Unknown client capabilities block deletion. ' +
+    'If the tool returns a confirmation_id, name the tileset in chat and call again with that ID only after the user agrees.';
   annotations = {
     title: 'Delete Tileset',
     readOnlyHint: false,
@@ -105,6 +128,11 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
       'Delete this tileset',
       { started, signal }
     );
+    if (confirmation === 'unknown_capabilities') {
+      return errorResult(
+        `The server needs client capabilities to confirm deletion of \`${id}\`. Nothing was deleted. Use an MCP session that preserves those capabilities.`
+      );
+    }
     if (confirmation === 'timed_out') {
       return errorResult(
         `Confirmation to delete \`${id}\` timed out. Nothing was deleted. Call again to request a new confirmation.`
@@ -112,7 +140,7 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
     }
     if (confirmation === 'failed') {
       return errorResult(
-        `Couldn't confirm deletion of \`${id}\` in the app. Nothing was deleted.`
+        `Couldn't confirm deletion of \`${id}\` in the app. Nothing was deleted. Use an MCP session that supports in-app forms.`
       );
     }
     if (confirmation === 'declined') {
@@ -126,37 +154,63 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
     }
     const timeout = budget(started, MAX_WAIT_SECONDS * 1000);
     const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
-    if (confirmation === 'unavailable') {
-      const confirmationId =
-        input.confirmation_id ?? randomBytes(12).toString('base64url');
-      // Bind the key to the token and tileset without exposing either to the store.
-      const digest = createHmac('sha256', accessToken)
-        .update(JSON.stringify([id, confirmationId]))
-        .digest('base64url');
-      const ok = await this.updateConfirmation(
-        `delete-tileset:${digest}`,
-        input.confirmation_id ? 'consume' : 'save',
-        deadline
-      );
-      if (input.confirmation_id && ok === false) {
-        return errorResult(
-          `Invalid or expired confirmation for \`${id}\`. Nothing was deleted. Call again without confirmation_id to request a new confirmation.`
+    switch (confirmation) {
+      case 'confirmed':
+        return this.deleteTileset(id, accessToken, deadline);
+      case 'unavailable': {
+        const confirmationId =
+          input.confirmation_id ?? randomBytes(12).toString('base64url');
+        // Bind the key to the token and tileset without exposing either to the store.
+        const digest = createHmac('sha256', accessToken)
+          .update(JSON.stringify([id, confirmationId]))
+          .digest('base64url');
+        const key = `delete-tileset:${digest}`;
+        const storeError = (operation: 'save' | 'consume') => {
+          if (signal?.aborted) {
+            return errorResult(
+              'The request was cancelled. Nothing was deleted.'
+            );
+          }
+          const reason = timeout.aborted ? 'timed out' : 'failed';
+          console.warn(
+            `delete_tileset_tool confirmation store ${operation} ${reason}.`
+          );
+          return errorResult(
+            `The confirmation store ${reason} for \`${id}\`. Nothing was deleted. Ask the server operator to check the store before requesting a new confirmation.`
+          );
+        };
+
+        if (!input.confirmation_id) {
+          const saved = await waitForStore(deadline, () =>
+            this.confirmationStore.save(key, CONFIRMATION_MINUTES * 60)
+          );
+          if (saved !== true) return storeError('save');
+          return okResult(
+            `Nothing was deleted. Ask the user, "${prompt}" ` +
+              `Only if they agree, call again with confirmation_id "${confirmationId}" within ${CONFIRMATION_MINUTES} minutes.`,
+            { tileset: id, deleted: false, confirmation_id: confirmationId }
+          );
+        }
+
+        const consumed = await waitForStore(deadline, () =>
+          this.confirmationStore.consume(key)
         );
-      }
-      if (ok !== true) {
-        return errorResult(
-          `Couldn't confirm deletion of \`${id}\`. Nothing was deleted.`
-        );
-      }
-      if (!input.confirmation_id) {
-        return okResult(
-          `Nothing was deleted. Ask the user, "${prompt}" ` +
-            `Only if they agree, call again with confirmation_id "${confirmationId}" within ${CONFIRMATION_MINUTES} minutes.`,
-          { tileset: id, deleted: false, confirmation_id: confirmationId }
-        );
+        if (consumed === false) {
+          return errorResult(
+            `Invalid or expired confirmation for \`${id}\`. Nothing was deleted. Call again without confirmation_id to request a new confirmation.`
+          );
+        }
+        if (consumed !== true) return storeError('consume');
+        return this.deleteTileset(id, accessToken, deadline);
       }
     }
+  }
 
+  private async deleteTileset(
+    id: string,
+    accessToken: string,
+    deadline: AbortSignal
+  ): Promise<CallToolResult> {
     const outcome = await mutateTileset(
       this.httpRequest,
       tilesetsUrl(accessToken, id),
@@ -187,31 +241,6 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
         return errorResult(
           `It's unknown whether \`${id}\` was deleted (${trimPeriod(outcome.reason)}). Check with get_tileset_tool before retrying.`
         );
-    }
-  }
-
-  /** A remote store may stall. Stop waiting at the same deadline as the DELETE. */
-  private async updateConfirmation(
-    key: string,
-    action: 'save' | 'consume',
-    signal: AbortSignal
-  ): Promise<boolean | undefined> {
-    if (signal.aborted) return;
-    const stopped = Promise.withResolvers<undefined>();
-    const onAbort = () => stopped.resolve(undefined);
-    signal.addEventListener('abort', onAbort, { once: true });
-    try {
-      const pending =
-        action === 'consume'
-          ? this.confirmationStore.consume(key)
-          : this.confirmationStore.save(key, CONFIRMATION_MINUTES * 60);
-      const ok = await Promise.race([pending, stopped.promise]);
-      return signal.aborted ? undefined : ok;
-    } catch {
-      // Store errors can contain private connection details.
-      return undefined;
-    } finally {
-      signal.removeEventListener('abort', onAbort);
     }
   }
 }

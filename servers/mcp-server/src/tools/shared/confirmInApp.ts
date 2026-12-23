@@ -14,6 +14,7 @@ import { MAX_WAIT_SECONDS } from './callBudget.js';
 type Confirmation =
   | 'confirmed'
   | 'declined'
+  | 'unknown_capabilities'
   | 'unavailable'
   | 'timed_out'
   | 'failed';
@@ -22,10 +23,7 @@ export function requestSignal({ extra }: ToolExecutionContext) {
   return (extra as ServerContext | undefined)?.mcpReq?.signal;
 }
 
-/**
- * `unavailable` means the client lacks form support. `failed` means the
- * form request failed. Only publish allows chat approval after a failure.
- */
+/** Only a client known to lack form support can use chat to confirm a delete. */
 export async function confirmInApp(
   server: McpServer | null,
   message: string,
@@ -33,9 +31,13 @@ export async function confirmInApp(
   { started, signal }: { started: number; signal?: AbortSignal }
 ): Promise<Confirmation> {
   signal?.throwIfAborted();
-  if (!server?.server.getClientCapabilities?.()?.elicitation?.form) {
+  // A server created per request can lose the capabilities sent during initialize.
+  const capabilities = server?.server.getClientCapabilities?.();
+  if (!server || !capabilities) return 'unknown_capabilities';
+  // A bare elicitation object implies form support, even on per-request clients.
+  const { elicitation } = capabilities;
+  if (!elicitation || (elicitation.url && !elicitation.form))
     return 'unavailable';
-  }
   // The client's tool-call timer keeps running while the form is open.
   const deadline = started + MAX_WAIT_SECONDS * 1000;
   const timeout = deadline - Date.now();
