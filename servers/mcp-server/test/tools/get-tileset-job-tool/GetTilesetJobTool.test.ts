@@ -43,8 +43,9 @@ describe('GetTilesetJobTool', () => {
     expect(textOf(result)).toContain(
       'Job job1 published version v2 of `penny.trees`.'
     );
+    expect(textOf(result)).toContain('use render_map_tool if available');
     expect(textOf(result)).toContain(
-      'If this is a vector tileset and the user wants to see it on a map, call render_map_tool with tileset penny.trees and a sourceLayer from the latest published version.'
+      'tileset penny.trees and a sourceLayer from the latest published version'
     );
     expect(textOf(result)).toContain('redraw_map');
   });

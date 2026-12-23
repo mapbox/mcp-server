@@ -153,9 +153,8 @@ describe('PublishTilesetTool', () => {
     expect(textOf(result)).toContain(
       'If this is a vector tileset and the user wants to see it on a map'
     );
-    expect(textOf(result)).toContain(
-      'render_map_tool with tileset penny.trees'
-    );
+    expect(textOf(result)).toContain('use render_map_tool if available');
+    expect(textOf(result)).toContain('tileset penny.trees');
     expect(textOf(result)).toContain('redraw_map');
   });
 

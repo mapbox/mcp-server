@@ -261,8 +261,8 @@ ${initialDataScript}
 
   var map = null;
   var mapLoaded = false;
-  var pendingPayload = null;
-  var pendingStyleRender = null;
+  // The same render can wait for both the first map load and a style change.
+  var pendingRender = null;
   var currentBaseStyleId = 'standard';
   var currentDisplayMode = 'inline';
 
@@ -470,23 +470,6 @@ ${initialDataScript}
   );
 
   // --- Map setup ------------------------------------------------------------
-  var initialDataRead = false;
-  var initialData = null;
-
-  // Parses the #initial-data script tag once and caches the result — read
-  // before map construction (to seed the constructor's config option, so
-  // a baseMapConfig takes effect before first paint instead of flashing
-  // default colors) and again by consumeInitialData() after load.
-  function readInitialData() {
-    if (initialDataRead) return initialData;
-    initialDataRead = true;
-    var el = document.getElementById('initial-data');
-    if (el && el.textContent) {
-      try { initialData = JSON.parse(el.textContent); } catch (_) { /* ignore */ }
-    }
-    return initialData;
-  }
-
   function initMap() {
     if (!TOKEN) {
       showError('No Mapbox public token available. Set MAPBOX_PUBLIC_TOKEN or grant tokens:read to the OAuth client.');
@@ -497,7 +480,15 @@ ${initialDataScript}
       return;
     }
     mapboxgl.accessToken = TOKEN;
-    var data = readInitialData();
+    // Read embedded data before construction so the first paint uses its config.
+    var el = document.getElementById('initial-data');
+    var data = null;
+    if (el && el.textContent) {
+      try { data = JSON.parse(el.textContent); } catch (_) { /* ignore */ }
+    }
+    if (data && Array.isArray(data.layers)) {
+      pendingRender = { payload: data, keepView: false };
+    }
     // Allowlisted rather than interpolated directly, so an unrecognized
     // value can never reach the style URL -- falls back to 'standard'.
     var baseStyleId = (data && data.baseStyle === 'standard-satellite')
@@ -526,21 +517,11 @@ ${initialDataScript}
     addLabelInteractions();
     map.on('load', function() {
       mapLoaded = true;
-      if (pendingPayload) {
-        render(pendingPayload);
-        pendingPayload = null;
-      } else {
-        consumeInitialData();
-      }
+      if (pendingRender) renderPending();
       shareMapContext();
     });
   }
   initMap();
-
-  function consumeInitialData() {
-    var data = readInitialData();
-    if (data && Array.isArray(data.layers)) render(data);
-  }
 
   // --- Tool result extraction ----------------------------------------------
   // Inline payload is checked FIRST, before the ref: some hosts (e.g.
@@ -670,8 +651,8 @@ ${MAP_APP_TOOLS_JS}
     }
     placeTopLeftControls();
     if (!map) { loadingEl.style.display = 'none'; return; }
-    if (mapLoaded) render(payload);
-    else pendingPayload = payload;
+    pendingRender = { payload: payload, keepView: false };
+    if (mapLoaded) renderPending();
   }
 
   var errorSource;
@@ -693,7 +674,6 @@ ${MAP_APP_TOOLS_JS}
 
   // --- Renderer -------------------------------------------------------------
   function teardown() {
-    pendingStyleRender = null;
     clearScheduledFit();
     stopTilesetWatch();
     clearError();
@@ -876,7 +856,7 @@ ${MAP_APP_TOOLS_JS}
     return false;
   }
 
-  // Shared by render() (full rebuild) and mergeAdditionalPayload() (adds
+  // Shared by renderBody() (full rebuild) and mergeAdditionalPayload() (adds
   // on top of what's already drawn, for self-fetched layers that resolve
   // after the initial render).
   function addOneLayer(layer, bbox) {
@@ -970,8 +950,8 @@ ${MAP_APP_TOOLS_JS}
   }
 
   function onStyleLoad() {
-    if (pendingStyleRender) {
-      renderBody(pendingStyleRender.payload, pendingStyleRender.keepView);
+    if (pendingRender) {
+      renderBody();
       return;
     }
 
@@ -1244,9 +1224,9 @@ ${MAP_APP_TOOLS_JS}
   }
 
   var fitTimer;
-  // A pan or move_map also takes priority over a render waiting for style.load.
+  // A pan or move_map takes priority even before the map or style has loaded.
   function cancelPendingFit() {
-    if (pendingStyleRender) pendingStyleRender.keepView = true;
+    if (pendingRender) pendingRender.keepView = true;
     clearScheduledFit();
   }
 
@@ -1385,20 +1365,19 @@ ${MAP_APP_TOOLS_JS}
     });
   }
 
-  function render(payload) {
-    if (!map) return;
-    var desiredBaseStyleId = payload.baseStyle === 'standard-satellite'
-      ? 'standard-satellite'
-      : (payload.baseStyle === 'standard' ? 'standard' : null);
-    if (desiredBaseStyleId && desiredBaseStyleId !== currentBaseStyleId) {
-      pendingStyleRender = { payload: payload, keepView: false };
-      switchBaseStyle(desiredBaseStyleId);
+  function renderPending() {
+    var style = pendingRender.payload.baseStyle;
+    if ((style === 'standard' || style === 'standard-satellite') && style !== currentBaseStyleId) {
+      switchBaseStyle(style);
       return;
     }
-    renderBody(payload);
+    renderBody();
   }
 
-  function renderBody(payload, keepView) {
+  function renderBody() {
+    var payload = pendingRender.payload;
+    var keepView = pendingRender.keepView;
+    pendingRender = null;
     teardown();
     applyBaseMapConfig(payload.baseMapConfig);
 

@@ -51,6 +51,8 @@ function loadScriptSandbox(options?: {
   hostCapabilities?: Record<string, unknown>;
   /** The host exposes WebMCP (document.modelContext). */
   webMcp?: boolean;
+  /** Wait for the test to fire the map's first load event. */
+  deferMapLoad?: boolean;
   /** Keep the original style until the test calls finishStyleLoad(). */
   deferStyleLoad?: boolean;
   /** The system's prefers-color-scheme: dark, when set. */
@@ -141,11 +143,7 @@ function loadScriptSandbox(options?: {
   // keeps the reference, so returning the same object per id lets tests
   // inspect state (e.g. errorEl.textContent) after the fact.
   const elementsById: Record<string, ReturnType<typeof fakeElement>> = {};
-  // Seeded before the script runs so initMap()'s synchronous
-  // readInitialData() call (used to pass baseMapConfig into the Map
-  // constructor's `config` option) sees it, mirroring the real
-  // #initial-data script tag renderMapAppHtml embeds when `initialData`
-  // is passed to it server-side.
+  // Mirror the embedded #initial-data script tag before initMap() runs.
   if (options?.initialData !== undefined) {
     elementsById['initial-data'] = {
       ...fakeElement(),
@@ -207,7 +205,7 @@ function loadScriptSandbox(options?: {
         selector === '.mapboxgl-ctrl-top-left' ? topLeftCorner : null
     }),
     on: (event: string, cb: (e?: unknown) => void) => {
-      if (event === 'load') cb();
+      if (event === 'load' && !options?.deferMapLoad) cb();
       else (mapHandlers[event] ??= []).push(cb);
     },
     off: (event: string, cb: (e?: unknown) => void) => {
@@ -1316,6 +1314,41 @@ describe('mapAppHtml Satellite and Traffic toggles', () => {
     sandbox.fireMapEvent('movestart', { originalEvent: { type } });
     vi.advanceTimersByTime(80);
     expect(sandbox.fitBoundsCalls).toHaveLength(1);
+  });
+
+  it.each([
+    ['a pan', 'mousemove', 'standard', 0],
+    ['a pan followed by a style switch', 'mousemove', 'standard-satellite', 0],
+    ['a resize', 'resize', 'standard', 1]
+  ] as const)(
+    'handles %s before the first map load',
+    (_, type, baseStyle, fits) => {
+      vi.useFakeTimers();
+      const sandbox = loadScriptSandbox({ deferMapLoad: true });
+      sendPayload(sandbox, {
+        baseStyle,
+        layers: [treesLayer('oaks', 'trees')]
+      });
+      sandbox.fireMapEvent('movestart', { originalEvent: { type } });
+      sandbox.fireMapEvent('load', {});
+      sandbox.styleSources[metadata.sourceId].bounds = [-123, 37, -122, 38];
+      sandbox.fireMapEvent('sourcedata', metadata);
+      vi.advanceTimersByTime(80);
+      expect(sandbox.fitBoundsCalls).toHaveLength(fits);
+    }
+  );
+
+  it('keeps a pan before the first load when the map has embedded data', () => {
+    vi.useFakeTimers();
+    const sandbox = loadScriptSandbox({
+      deferMapLoad: true,
+      initialData: { layers: [routeLayer] }
+    });
+    sandbox.fireMapEvent('movestart', { originalEvent: { type: 'mousemove' } });
+    sandbox.fireMapEvent('load', {});
+    vi.advanceTimersByTime(80);
+    expect(sandbox.styleLayers.route).toBeDefined();
+    expect(sandbox.fitBoundsCalls).toHaveLength(0);
   });
 
   it('keeps the initial tileset fit when the map resizes before metadata arrives', () => {

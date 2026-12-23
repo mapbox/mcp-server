@@ -103,7 +103,8 @@ export function renderHint(source: string | { tileset: string }): string {
     typeof source === 'string'
       ? `If the user wants to see this on a map, pass this ref unchanged to render_map_tool (not static_map_image_tool):\n` +
         `   render_map_tool({ "payload_refs": ["${source}"] })`
-      : `If this is a vector tileset and the user wants to see it on a map, call render_map_tool with tileset ${source.tileset} and a sourceLayer from the latest published version.`;
+      : `If this is a vector tileset and the user wants to see it on a map, use render_map_tool if available. ` +
+        `Pass tileset ${source.tileset} and a sourceLayer from the latest published version.`;
   return (
     `\n\n${instruction}\n` +
     // In ChatGPT the map stays open next to the chat; a second
