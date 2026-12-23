@@ -215,6 +215,34 @@ describe('DeleteTilesetTool', () => {
     }
   );
 
+  it.each(['save', 'consume'])(
+    'rejects a late %s even before the timeout callback runs',
+    async (action) => {
+      const { httpRequest, calls } = routes({});
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const late = async () => {
+        // The store can finish while the event loop is too busy to run timers.
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 45_000);
+        return true;
+      };
+      const tool = chatTool({
+        httpRequest,
+        confirmationStore: { save: late, consume: late }
+      });
+      const input = {
+        tileset: 'trees',
+        confirmation_id: action === 'consume' ? 'pending' : undefined
+      };
+      const result = await tool.run(input, withToken);
+      expect(textOf(result)).toContain('timed out');
+      expect(result.structuredContent).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        `delete_tileset_tool confirmation store ${action} timed out.`
+      );
+      expect(calls()).toEqual([]);
+    }
+  );
+
   it('stops waiting for a shared confirmation on cancellation and ignores a late success', async () => {
     const { httpRequest, calls } = routes({});
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

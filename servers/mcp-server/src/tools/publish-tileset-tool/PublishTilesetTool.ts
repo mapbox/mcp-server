@@ -62,6 +62,7 @@ interface Call {
   accessToken: string;
   started: number;
   signal?: AbortSignal;
+  extra?: ToolExecutionContext['extra'];
 }
 
 export class PublishTilesetTool extends MapboxApiBasedTool<
@@ -112,7 +113,8 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
       tileset,
       accessToken,
       started: Date.now(),
-      signal: requestSignal(context)
+      signal: requestSignal(context),
+      extra: context.extra
     };
     return input.quote_id
       ? this.publish(call, input.quote_id, input.wait_seconds)

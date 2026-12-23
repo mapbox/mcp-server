@@ -394,25 +394,22 @@ The tools and resources are built against MCP TypeScript SDK v2 (`@modelcontextp
 
 ### Sharing delete confirmations across instances
 
-By default, `delete_tileset_tool` keeps pending chat confirmations in memory. If the two calls can reach different instances, configure the same `DeleteConfirmationStore` on each instance. Call `createToolInstaller(store)` once per process and reuse the returned function for each MCP server.
+By default, `delete_tileset_tool` keeps pending chat confirmations in memory. If the two calls can reach different instances, configure the same `DeleteConfirmationStore` on each instance. Call `withSharedConfirmations(tools, store)` once per process with your existing list of enabled tools. Install the returned tools on each MCP server with `tool.installTo(server)`. Keep your existing resource registrations.
 
 ```typescript
-import type { McpServer } from '@modelcontextprotocol/server';
 import {
   DeleteTilesetTool,
-  getCoreTools,
-  type DeleteConfirmationStore
+  type DeleteConfirmationStore,
+  type ToolInstance
 } from '@mapbox/mcp-server/tools';
 import { httpRequest } from '@mapbox/mcp-server/utils';
 
-function createToolInstaller(confirmationStore: DeleteConfirmationStore) {
+function withSharedConfirmations(
+  tools: readonly ToolInstance[],
+  confirmationStore: DeleteConfirmationStore
+) {
   const deletion = new DeleteTilesetTool({ httpRequest, confirmationStore });
-  const tools = getCoreTools().map((tool) =>
-    tool.name === deletion.name ? deletion : tool
-  );
-  return (server: McpServer) => {
-    for (const tool of tools) tool.installTo(server);
-  };
+  return tools.map((tool) => (tool.name === deletion.name ? deletion : tool));
 }
 ```
 
@@ -422,9 +419,9 @@ Sharing the store lets servers exchange confirmation IDs. Each delete call still
 | -------------------------------------------------------------- | ------------------------- | ------------------------------------------------- |
 | 2025 protocol with a session                                   | Approve in the app        | Confirm in chat                                   |
 | 2025 protocol through the default stateless `createMcpHandler` | Blocked                   | Blocked                                           |
-| 2026-07-28 through `createMcpHandler`                          | Blocked                   | Confirm in chat                                   |
+| 2026-07-28 through `createMcpHandler` or `serveStdio`          | Blocked                   | Confirm in chat                                   |
 
-On the stateless 2025 path, the server handling the tool call lacks the capabilities sent during `initialize`. The 2026-07-28 protocol carries them on each request, but the SDK's `elicitInput` method cannot show a form on that path. A bare `elicitation: {}` counts as form support. Use a 2025 session for in-app approval.
+On the stateless 2025 path, the server handling the tool call lacks the capabilities sent during `initialize`. The 2026-07-28 protocol carries them on each request, but the SDK's `elicitInput` method cannot show a form on that path. A bare `elicitation: {}` counts as form support. Use a 2025 session for in-app approval. Calling `run()` without installing the tool on an MCP server also blocks deletion.
 
 The store receives an opaque key bound to the tileset, access token and confirmation ID.
 

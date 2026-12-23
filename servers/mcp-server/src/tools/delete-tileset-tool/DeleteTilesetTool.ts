@@ -127,7 +127,7 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
       this.activeServer,
       prompt,
       'Delete this tileset',
-      { started, signal }
+      { started, signal, extra: context.extra }
     );
     if (confirmation === 'timed_out') {
       return errorResult(
@@ -136,7 +136,7 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
     }
     if (confirmation === 'failed') {
       return errorResult(
-        `Couldn't confirm deletion of \`${id}\` in the app. Nothing was deleted. Use an MCP session that preserves client capabilities and supports in-app approval.`
+        `Couldn't confirm deletion of \`${id}\` in the app. Nothing was deleted. Call this tool through an MCP server that preserves client capabilities and supports in-app approval.`
       );
     }
     if (confirmation === 'declined') {
@@ -150,9 +150,10 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
     }
     const timeout = budget(started, MAX_WAIT_SECONDS * 1000);
     const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    // Await both DELETE paths to keep the timeout alive on older Node releases.
     switch (confirmation) {
       case 'confirmed':
-        return this.deleteTileset(id, accessToken, deadline);
+        return await this.deleteTileset(id, accessToken, deadline);
       case 'unavailable': {
         const confirmationId =
           input.confirmation_id ?? randomBytes(12).toString('base64url');
@@ -161,13 +162,16 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
           .update(JSON.stringify([id, confirmationId]))
           .digest('base64url');
         const key = `delete-tileset:${digest}`;
+        // A store promise can settle before an overdue timer gets to run.
+        const timedOut = () =>
+          timeout.aborted || Date.now() - started >= MAX_WAIT_SECONDS * 1000;
         const storeError = (operation: 'save' | 'consume') => {
           if (signal?.aborted) {
             return errorResult(
               'The request was cancelled. Nothing was deleted.'
             );
           }
-          const reason = timeout.aborted ? 'timed out' : 'failed';
+          const reason = timedOut() ? 'timed out' : 'failed';
           console.warn(
             `delete_tileset_tool confirmation store ${operation} ${reason}.`
           );
@@ -180,7 +184,7 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
           const saved = await waitForStore(deadline, () =>
             this.confirmationStore.save(key, CONFIRMATION_MINUTES * 60)
           );
-          if (saved !== true) return storeError('save');
+          if (saved !== true || timedOut()) return storeError('save');
           return okResult(
             `Nothing was deleted. Ask the user, "${prompt}" ` +
               `Only if they agree, call again with confirmation_id "${confirmationId}" within ${CONFIRMATION_MINUTES} minutes.`,
@@ -191,13 +195,13 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
         const consumed = await waitForStore(deadline, () =>
           this.confirmationStore.consume(key)
         );
-        if (consumed === false) {
+        if (consumed === undefined || timedOut()) return storeError('consume');
+        if (consumed !== true) {
           return errorResult(
             `Invalid or expired confirmation for \`${id}\`. Nothing was deleted. Call again without confirmation_id to request a new confirmation.`
           );
         }
-        if (consumed !== true) return storeError('consume');
-        return this.deleteTileset(id, accessToken, deadline);
+        return await this.deleteTileset(id, accessToken, deadline);
       }
     }
   }
