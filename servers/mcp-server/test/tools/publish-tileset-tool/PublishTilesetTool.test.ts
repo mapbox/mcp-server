@@ -1,6 +1,7 @@
 // Copyright (c) Mapbox, Inc.
 // Licensed under the MIT License.
 
+import { McpServer } from '@modelcontextprotocol/server';
 import { describe, it, expect, vi } from 'vitest';
 import { PublishTilesetTool } from '../../../src/tools/publish-tileset-tool/PublishTilesetTool.js';
 import type { PublishTilesetOutput } from '../../../src/tools/publish-tileset-tool/PublishTilesetTool.output.schema.js';
@@ -33,9 +34,20 @@ function tool(table: Parameters<typeof routes>[0]) {
 }
 
 describe('PublishTilesetTool', () => {
-  it('returns a quote for chat approval when forms are unavailable', async () => {
+  it.each([
+    { reason: 'unknown capabilities', capabilities: undefined },
+    { reason: 'no form support', capabilities: {} }
+  ])('quotes for chat approval with $reason', async ({ capabilities }) => {
     const { tool: t, calls, mockHttpRequest } = tool({ [QUOTE]: ready });
+    const server = new McpServer({ name: 'test', version: '1.0.0' });
+    vi.spyOn(server.server, 'getClientCapabilities').mockReturnValue(
+      capabilities
+    );
+    const elicit = vi.spyOn(server.server, 'elicitInput');
+    t.installTo(server);
+
     const result = await t.run({ tileset: 'trees' }, withToken);
+    expect(elicit).not.toHaveBeenCalled();
     expect(calls()).not.toContain(PUBLISH);
     expect(mockHttpRequest.mock.calls[0][1].retrySafe).toBe(true);
     expect(structuredOf<PublishTilesetOutput>(result)).toEqual({

@@ -37,7 +37,8 @@ export interface DeleteConfirmationStore {
   save(key: string, ttlSeconds: number): Promise<boolean>;
   /**
    * Check expiry and remove the marker atomically.
-   * Return true only for the caller that removed an unexpired marker.
+   * Return true only for the caller that removed an unexpired marker,
+   * false for a missing or expired marker. Throw on a store failure.
    */
   consume(key: string): Promise<boolean>;
 }
@@ -128,11 +129,6 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
       'Delete this tileset',
       { started, signal }
     );
-    if (confirmation === 'unknown_capabilities') {
-      return errorResult(
-        `The server needs client capabilities to confirm deletion of \`${id}\`. Nothing was deleted. Use an MCP session that preserves those capabilities.`
-      );
-    }
     if (confirmation === 'timed_out') {
       return errorResult(
         `Confirmation to delete \`${id}\` timed out. Nothing was deleted. Call again to request a new confirmation.`
@@ -140,7 +136,7 @@ export class DeleteTilesetTool extends MapboxApiBasedTool<
     }
     if (confirmation === 'failed') {
       return errorResult(
-        `Couldn't confirm deletion of \`${id}\` in the app. Nothing was deleted. Use an MCP session that supports in-app forms.`
+        `Couldn't confirm deletion of \`${id}\` in the app. Nothing was deleted. Use an MCP session that preserves client capabilities and supports in-app approval.`
       );
     }
     if (confirmation === 'declined') {

@@ -117,7 +117,6 @@ import {
   centroid,
   distance,
   midpoint,
-  pointsWithinPolygon,
   simplify,
 
   // API tools (HTTP pre-configured)
@@ -132,10 +131,7 @@ import {
   report,
   reverseGeocode,
   searchAndGeocode,
-  staticMapImage,
-
-  // Utility tools
-  version
+  staticMapImage
 } from '@mapbox/mcp-server/tools';
 ```
 
@@ -153,11 +149,11 @@ import {
   CentroidTool,
   DistanceTool,
   MidpointTool,
-  PointsWithinPolygonTool,
   SimplifyTool,
 
   // API tools
   CategorySearchTool,
+  DeleteTilesetTool,
   DirectionsTool,
   IsochroneTool,
   MapMatchingTool,
@@ -165,10 +161,7 @@ import {
   OptimizationTool,
   ReverseGeocodeTool,
   SearchAndGeocodeTool,
-  StaticMapImageTool,
-
-  // Utility tools
-  VersionTool
+  StaticMapImageTool
 } from '@mapbox/mcp-server/tools';
 ```
 
@@ -338,11 +331,14 @@ Full TypeScript support is included:
 
 ```typescript
 import type {
-  ToolInstance,
+  DeleteConfirmationStore,
+  ToolInstance
+} from '@mapbox/mcp-server/tools';
+import type {
   HttpRequest,
   TracedRequestInit,
   HttpPolicy
-} from '@mapbox/mcp-server/tools';
+} from '@mapbox/mcp-server/utils';
 import type { ResourceInstance } from '@mapbox/mcp-server/resources';
 import type { PromptInstance } from '@mapbox/mcp-server/prompts';
 ```
@@ -404,14 +400,14 @@ By default, `delete_tileset_tool` keeps pending chat confirmations in memory. If
 import type { McpServer } from '@modelcontextprotocol/server';
 import {
   DeleteTilesetTool,
-  getAllTools,
+  getCoreTools,
   type DeleteConfirmationStore
 } from '@mapbox/mcp-server/tools';
 import { httpRequest } from '@mapbox/mcp-server/utils';
 
 function createToolInstaller(confirmationStore: DeleteConfirmationStore) {
   const deletion = new DeleteTilesetTool({ httpRequest, confirmationStore });
-  const tools = getAllTools().map((tool) =>
+  const tools = getCoreTools().map((tool) =>
     tool.name === deletion.name ? deletion : tool
   );
   return (server: McpServer) => {
@@ -433,7 +429,7 @@ On the stateless 2025 path, the server handling the tool call lacks the capabili
 The store receives an opaque key bound to the tileset, access token and confirmation ID.
 
 - `save(key, ttlSeconds)` must set the expiry (300 seconds) and return `true` only after saving the key.
-- `consume(key)` must check expiry and remove the key in one atomic operation. Return `true` only to the caller that removed an unexpired key. For stores with delayed TTL cleanup, such as DynamoDB, include `expiresAt > now` in the delete condition.
+- `consume(key)` must check expiry and remove the key in one atomic operation. Return `true` only to the caller that removed an unexpired key. Return `false` for a missing or expired key and throw on a store failure. For stores with delayed TTL cleanup, such as DynamoDB, include `expiresAt > now` in the delete condition.
 
 Store operations share the 45-second tool deadline. If the store fails or times out, the tool stops without deleting the tileset. The server logs the operation and omits the key and backend error details. Caller cancellation stops the wait without a warning.
 

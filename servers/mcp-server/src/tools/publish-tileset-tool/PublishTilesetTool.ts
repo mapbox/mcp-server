@@ -238,7 +238,6 @@ export class PublishTilesetTool extends MapboxApiBasedTool<
           { ...output, status: 'declined', quote_id: undefined },
           `The user declined publishing ${name}; nothing was published.`
         );
-      case 'unknown_capabilities':
       case 'unavailable':
       case 'failed':
       case 'timed_out': {

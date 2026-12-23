@@ -75,8 +75,7 @@ describe('DeleteTilesetTool', () => {
     for (const args of [{ tileset: 'trees' }, input]) {
       const result = await tool.run(args, withToken);
       expect(result.isError).toBe(true);
-      expect(textOf(result)).toContain('client capabilities');
-      expect(textOf(result)).toContain('session');
+      expect(textOf(result)).toContain('preserves client capabilities');
       expect(textOf(result)).toContain('Nothing was deleted');
       expect(result.structuredContent).toBeUndefined();
     }
