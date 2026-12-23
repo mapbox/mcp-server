@@ -400,34 +400,45 @@ describe('ElevationTool', () => {
       text: async () => body ?? ''
     });
 
-    it("doesn't retry when the account's limit is 0, and says not to call again", async () => {
-      const { httpRequest, mockHttpRequest } = setupHttpRequest();
-      mockHttpRequest.mockImplementation(async () =>
-        refused(
-          { 'x-rate-limit-limit': '0' },
-          JSON.stringify({ message: 'Rate limit exceeded' })
-        )
-      );
+    // Hosted sees -1, with a reset a minute out, on every request from some accounts.
+    it.each(['0', '-1'])(
+      "doesn't retry when the account's limit is %s, and says not to call again",
+      async (limit) => {
+        const { httpRequest, mockHttpRequest } = setupHttpRequest();
+        mockHttpRequest.mockImplementation(async () =>
+          refused(
+            {
+              'x-rate-limit-limit': limit,
+              'x-rate-limit-reset': String(Math.ceil(Date.now() / 1000) + 60)
+            },
+            JSON.stringify({ message: 'Rate limit exceeded' })
+          )
+        );
 
-      const result = await new ElevationTool({ httpRequest }).run({
-        path: crossTown
-      });
+        const result = await new ElevationTool({ httpRequest }).run({
+          path: crossTown
+        });
 
-      expect(result.isError).toBe(true);
-      const text = textOf(result);
-      expect(text).toMatch(
-        /^Terrain tile request failed: 429 Too Many Requests \(one of \d+ tiles at zoom 14\) \[limit 0\]: Rate limit exceeded/
-      );
-      expect(text).toContain("isn't allowed any terrain tile requests");
-      expect(text).toContain("don't retry");
-      // One wave of fetches and no coarser retry.
-      expect(mockHttpRequest.mock.calls.length).toBeLessThanOrEqual(4);
-      expect(
-        mockHttpRequest.mock.calls.every((c) =>
-          (c[0] as string).includes('/14/')
-        )
-      ).toBe(true);
-    });
+        expect(result.isError).toBe(true);
+        const text = textOf(result);
+        expect(text).toMatch(
+          new RegExp(
+            `^Terrain tile request failed: 429 Too Many Requests \\(one of \\d+ tiles at zoom 14\\) \\[limit ${limit}, resets [^\\]]+\\]: Rate limit exceeded`
+          )
+        );
+        expect(text).toContain("isn't allowed any terrain tile requests");
+        expect(text).toContain("don't retry");
+        // Not "wait for the reset": the next window refuses it too.
+        expect(text).not.toContain('until');
+        // One wave of fetches and no coarser retry.
+        expect(mockHttpRequest.mock.calls.length).toBeLessThanOrEqual(4);
+        expect(
+          mockHttpRequest.mock.calls.every((c) =>
+            (c[0] as string).includes('/14/')
+          )
+        ).toBe(true);
+      }
+    );
 
     it("doesn't retry when the rate limit window ends well after the pause", async () => {
       const reset = Math.ceil(Date.now() / 1000) + 60;

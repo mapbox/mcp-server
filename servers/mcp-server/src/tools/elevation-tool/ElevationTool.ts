@@ -20,6 +20,7 @@ import {
   MAX_ZOOM,
   TERRAIN_TILESET,
   TerrainTileError,
+  allowsNoRequests,
   rateLimitMayClear,
   chooseZoom,
   climbAndDescent,
@@ -386,7 +387,7 @@ export class ElevationTool extends MapboxApiBasedTool<
  * only repeats the error.
  */
 function rateLimitAdvice(error: TerrainTileError): string {
-  if (error.details?.limit === 0) {
+  if (allowsNoRequests(error.details)) {
     return "This Mapbox account isn't allowed any terrain tile requests, so calling elevation_tool again will fail the same way. Tell the user elevation isn't available for their account; don't retry.";
   }
   if (!rateLimitMayClear(error) && error.details?.reset !== undefined) {
