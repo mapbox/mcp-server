@@ -1248,6 +1248,10 @@ ${MAP_APP_TOOLS_JS}
     });
     var markers = applyPanelNumbering(payload.markers);
     markers.forEach(function(m) { addOneMarker(m, bbox); });
+    if (Array.isArray(payload.legend) && payload.legend.length > 0) {
+      payloadLegend = payloadLegend.concat(payload.legend);
+      renderLegend();
+    }
     if (payload.summary && summaryEl.style.display === 'none') {
       summaryEl.textContent = payload.summary;
       summaryEl.style.display = 'block';
@@ -1535,19 +1539,83 @@ ${MAP_APP_TOOLS_JS}
     return parts.length ? 'Route: ' + parts.join(', ') : 'Route';
   }
 
+  // driving-traffic routes come with live congestion, one level per segment
+  // (between two consecutive coordinates), leg after leg. Light and unknown
+  // traffic stay route blue so only the slowdowns stand out, in the same
+  // colors as the Traffic overlay.
+  var ROUTE_COLOR = '#3b82f6';
+  var ROUTE_SLOW_LEVELS = TRAFFIC_LEVELS.filter(function(level) {
+    return level.value !== 'low';
+  });
+
+  // The route's congestion levels, or null when there are none (other
+  // profiles) or they don't line up with the geometry.
+  function routeCongestion(route, coordCount) {
+    var legs = route && Array.isArray(route.legs) ? route.legs : [];
+    if (legs.length === 0) return null;
+    var levels = [];
+    for (var i = 0; i < legs.length; i++) {
+      var c = legs[i] && legs[i].annotation && legs[i].annotation.congestion;
+      if (!Array.isArray(c)) return null;
+      levels = levels.concat(c);
+    }
+    return levels.length === coordCount - 1 ? levels : null;
+  }
+
+  // One LineString per run of segments with the same level, so a 2,000
+  // point route becomes a handful of features rather than 2,000.
+  function congestionSegments(coords, levels) {
+    var features = [];
+    var start = 0;
+    for (var i = 1; i <= levels.length; i++) {
+      if (i === levels.length || levels[i] !== levels[start]) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: coords.slice(start, i + 1) },
+          properties: { congestion: String(levels[start]) }
+        });
+        start = i;
+      }
+    }
+    return { type: 'FeatureCollection', features: features };
+  }
+
   function buildDirectionsMiniPayload(coords, route) {
+    var levels = routeCongestion(route, coords.length);
+    var slow = levels
+      ? ROUTE_SLOW_LEVELS.filter(function(level) {
+          return levels.indexOf(level.value) !== -1;
+        })
+      : [];
+    var lineColor = ROUTE_COLOR;
+    var data = {
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: coords },
+      properties: {}
+    };
+    var legend = [];
+    if (slow.length > 0) {
+      lineColor = ['match', ['get', 'congestion']];
+      ROUTE_SLOW_LEVELS.forEach(function(level) {
+        lineColor.push(level.value, level.color);
+      });
+      lineColor.push(ROUTE_COLOR);
+      data = congestionSegments(coords, levels);
+      legend = [{ label: 'Route, light traffic', color: ROUTE_COLOR }].concat(
+        slow.map(function(level) {
+          return { label: level.label, color: level.color };
+        })
+      );
+    }
     return {
       summary: buildDirectionsSummary(route),
+      legend: legend,
       layers: [
         {
           id: 'selffetch-directions-route',
           type: 'line',
-          data: {
-            type: 'Feature',
-            geometry: { type: 'LineString', coordinates: coords },
-            properties: {}
-          },
-          paint: { 'line-color': '#3b82f6', 'line-width': 5 },
+          data: data,
+          paint: { 'line-color': lineColor, 'line-width': 5 },
           layout: { 'line-join': 'round', 'line-cap': 'round' }
         }
       ],
@@ -1557,6 +1625,7 @@ ${MAP_APP_TOOLS_JS}
       ]
     };
   }
+  window.__buildDirectionsMiniPayload = buildDirectionsMiniPayload;
 
   function selfFetchDirections(params) {
     if (!TOKEN || !isSafeDirectionsParams(params)) {
