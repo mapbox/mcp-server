@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Bug Fixes
+
+- **`ground_location_tool` no longer answers as if a failed request found nothing.** A geocoding, search or isochrone request that failed was left out without a word, and the answer still read "live Mapbox data" and cited the Geocoding API. With an invalid token every request returns 401, and the tool returned the bare coordinates as the place name, as a normal result. When every request fails, it now returns an error with each API's status and message; when only some fail, the answer ends with an "Unavailable" line naming them, and their APIs are not cited.
+
 ## 0.20.1 - 2026-12-22
 
 ### Bug Fixes

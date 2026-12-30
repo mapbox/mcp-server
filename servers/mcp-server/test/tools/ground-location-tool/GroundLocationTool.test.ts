@@ -103,6 +103,96 @@ describe('GroundLocationTool', () => {
     vi.restoreAllMocks();
   });
 
+  function setupFailingHttp(
+    failing: Record<string, { status: number; message: string }>,
+    responses: Record<string, object>
+  ) {
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      for (const [key, { status, message }] of Object.entries(failing)) {
+        if (url.includes(key)) {
+          return Promise.resolve({
+            ok: false,
+            status,
+            statusText: '',
+            text: async () => JSON.stringify({ message })
+          });
+        }
+      }
+      for (const [key, body] of Object.entries(responses)) {
+        if (url.includes(key)) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => body
+          });
+        }
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 404,
+        json: async () => ({})
+      });
+    });
+    const { httpRequest } = setupHttpRequest();
+    const tool = new GroundLocationTool({
+      httpRequest: mockFetch as unknown as typeof httpRequest
+    });
+    return { tool, mockFetch };
+  }
+
+  it('returns an error when every Mapbox request fails', async () => {
+    const refused = { status: 401, message: 'Not Authorized - Invalid Token' };
+    const { tool } = setupFailingHttp(
+      {
+        'geocode/v6/reverse': refused,
+        'category/coffee': refused,
+        'isochrone/v1': refused
+      },
+      {}
+    );
+
+    const result = await tool.run({
+      longitude: -122.419,
+      latitude: 37.759,
+      query: 'coffee'
+    });
+
+    expect(result.isError).toBe(true);
+    const text = (result.content[0] as { type: string; text: string }).text;
+    expect(text).toContain(
+      'Mapbox Geocoding API 401: Not Authorized - Invalid Token'
+    );
+    expect(text).toContain('Mapbox Search API 401');
+    expect(text).not.toContain('live Mapbox data');
+  });
+
+  it('says which part is missing when one request fails', async () => {
+    const { tool } = setupFailingHttp(
+      { 'category/coffee': { status: 500, message: 'Internal error' } },
+      {
+        'geocode/v6/reverse': geocodeResponse,
+        'isochrone/v1': isochroneResponse
+      }
+    );
+
+    const result = await tool.run({
+      longitude: -122.419,
+      latitude: 37.759,
+      query: 'coffee'
+    });
+
+    expect(result.isError).toBe(false);
+    const text = (result.content[0] as { type: string; text: string }).text;
+    expect(text).toContain('Mission District');
+    expect(text).toContain(
+      'Unavailable (left out above): Mapbox Search API 500'
+    );
+    expect(text).not.toContain('Mapbox Search API*');
+    expect(
+      (result.structuredContent as { citations: string[] }).citations
+    ).toEqual(['Mapbox Geocoding API', 'Mapbox Isochrone API']);
+  });
+
   it('returns neighborhood context without sampling', async () => {
     const { tool, mockFetch } = setupMockHttp({
       'geocode/v6/reverse': geocodeResponse,
