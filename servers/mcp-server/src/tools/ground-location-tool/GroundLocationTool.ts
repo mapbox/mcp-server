@@ -159,6 +159,7 @@ export class GroundLocationTool extends MapboxApiBasedTool<
     latitude: number,
     accessToken: string,
     types: string,
+    failures: string[],
     language?: string
   ): Promise<{ place: string; full_address?: string }> {
     const url = buildReverseGeocodeUrl({
@@ -168,7 +169,12 @@ export class GroundLocationTool extends MapboxApiBasedTool<
     });
 
     const response = await this.httpRequest(url);
-    if (!response.ok) return { place: `${latitude}, ${longitude}` };
+    if (!response.ok) {
+      failures.push(
+        `Mapbox Geocoding API ${await this.getErrorMessage(response)}`
+      );
+      return { place: `${latitude}, ${longitude}` };
+    }
 
     const data = (await response.json()) as GeocodingResponse;
     const feature = data.features?.[0];
@@ -187,6 +193,7 @@ export class GroundLocationTool extends MapboxApiBasedTool<
     latitude: number,
     limit: number,
     accessToken: string,
+    failures: string[],
     language?: string
   ): Promise<GroundLocationOutput['nearby_pois']> {
     const url = buildCategorySearchRequestUrl({
@@ -201,7 +208,12 @@ export class GroundLocationTool extends MapboxApiBasedTool<
     });
 
     const response = await this.httpRequest(url);
-    if (!response.ok) return [];
+    if (!response.ok) {
+      failures.push(
+        `Mapbox Search API ${await this.getErrorMessage(response)}`
+      );
+      return [];
+    }
 
     const data = (await response.json()) as CategorySearchResponse;
     return (data.features ?? []).map((f) => {
@@ -225,7 +237,8 @@ export class GroundLocationTool extends MapboxApiBasedTool<
     latitude: number,
     profile: string,
     contours_minutes: number[],
-    accessToken: string
+    accessToken: string,
+    failures: string[]
   ): Promise<GroundLocationOutput['isochrone']> {
     const url = new URL(
       `${MapboxApiBasedTool.mapboxApiEndpoint}isochrone/v1/${profile}/${longitude},${latitude}`
@@ -235,7 +248,12 @@ export class GroundLocationTool extends MapboxApiBasedTool<
     url.searchParams.append('polygons', 'true');
 
     const response = await this.httpRequest(url.toString());
-    if (!response.ok) return undefined;
+    if (!response.ok) {
+      failures.push(
+        `Mapbox Isochrone API ${await this.getErrorMessage(response)}`
+      );
+      return undefined;
+    }
 
     const data = (await response.json()) as IsochroneResponse;
     if (!data.features?.length) return undefined;
@@ -453,7 +471,11 @@ export class GroundLocationTool extends MapboxApiBasedTool<
       latitude
     );
 
-    const citations: string[] = ['Mapbox Geocoding API'];
+    const citations: string[] = [];
+    // A request that fails leaves its part out of the answer. Each failure is
+    // recorded here so the answer can say what is missing, instead of reading
+    // as live data that found nothing.
+    const failures: string[] = [];
 
     // Choose reverse geocode result types based on strategy
     const geocodeTypes =
@@ -471,8 +493,14 @@ export class GroundLocationTool extends MapboxApiBasedTool<
           latitude,
           accessToken,
           geocodeTypes,
+          failures,
           language
-        ),
+        ).then((geocode) => {
+          if (!failures.some((f) => f.startsWith('Mapbox Geocoding API'))) {
+            citations.unshift('Mapbox Geocoding API');
+          }
+          return geocode;
+        }),
 
         // POIs: always fetch if query given; boost limit for poi-focused strategy
         query || strategy === 'poi'
@@ -482,6 +510,7 @@ export class GroundLocationTool extends MapboxApiBasedTool<
               latitude,
               strategy === 'poi' ? Math.max(limit, 15) : limit,
               accessToken,
+              failures,
               language
             ).then((pois) => {
               if (pois?.length) citations.push('Mapbox Search API');
@@ -496,7 +525,8 @@ export class GroundLocationTool extends MapboxApiBasedTool<
               latitude,
               profile,
               contours_minutes,
-              accessToken
+              accessToken,
+              failures
             ).then((iso) => {
               if (iso) citations.push('Mapbox Isochrone API');
               return iso;
@@ -517,6 +547,19 @@ export class GroundLocationTool extends MapboxApiBasedTool<
       citations
     };
 
+    // Nothing came back: an error, not an answer that reads as an empty place
+    if (failures.length && !citations.length) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `Mapbox API error: ${failures.join('; ')}`
+          }
+        ],
+        isError: true
+      };
+    }
+
     const validated = GroundLocationOutputSchema.safeParse(result);
     const output = validated.success ? validated.data : result;
 
@@ -524,6 +567,9 @@ export class GroundLocationTool extends MapboxApiBasedTool<
       ...(output as unknown as Record<string, unknown>)
     };
     let textOut = this.formatOutput(output, strategy);
+    if (failures.length) {
+      textOut += `\n*Unavailable (left out above): ${failures.join('; ')}*`;
+    }
 
     // The map preview fetches its own results directly from the Geocoding
     // and Search Box APIs (client-side, using the iframe's public token)
