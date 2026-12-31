@@ -117,6 +117,37 @@ describe('OptimizeStyleTool', () => {
     });
   });
 
+  describe('remove-unused-sources with sources used outside layers', () => {
+    it('should keep the sources of terrain and iconsets', async () => {
+      const style = {
+        version: 8,
+        sources: {
+          'mapbox-dem': {
+            type: 'raster-dem',
+            url: 'mapbox://mapbox.mapbox-terrain-dem-v1'
+          },
+          icons: { type: 'raster-array', url: 'mapbox://mapbox.icons' },
+          unused: { type: 'vector', url: 'mapbox://mapbox.unused' }
+        },
+        terrain: { source: 'mapbox-dem', exaggeration: 1.5 },
+        iconsets: { shields: { type: 'source', source: 'icons' } },
+        layers: [{ id: 'background', type: 'background' }]
+      };
+
+      const result = await tool.run({
+        style,
+        optimizations: ['remove-unused-sources']
+      });
+      expect(result.isError).toBe(false);
+
+      const parsed = JSON.parse(textOf(result));
+      expect(Object.keys(parsed.optimizedStyle.sources)).toEqual([
+        'mapbox-dem',
+        'icons'
+      ]);
+    });
+  });
+
   describe('remove-duplicate-layers optimization', () => {
     it('should remove duplicate layers', async () => {
       const style = {

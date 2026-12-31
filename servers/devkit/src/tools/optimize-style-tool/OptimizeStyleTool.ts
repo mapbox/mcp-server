@@ -149,7 +149,7 @@ export class OptimizeStyleTool extends BaseTool<
   }
 
   /**
-   * Remove sources that are not referenced by any layer
+   * Remove sources that nothing in the style references
    */
   private removeUnusedSources(style: any): Optimization {
     if (!style.sources || !style.layers) {
@@ -160,11 +160,15 @@ export class OptimizeStyleTool extends BaseTool<
       };
     }
 
-    // Get all source IDs used by layers
+    // Get all source IDs used by layers, 3D terrain and iconsets
     const usedSources = new Set<string>();
-    for (const layer of style.layers) {
-      if (layer.source) {
-        usedSources.add(layer.source);
+    for (const user of [
+      ...style.layers,
+      style.terrain,
+      ...Object.values<any>(style.iconsets ?? {})
+    ]) {
+      if (user?.source) {
+        usedSources.add(user.source);
       }
     }
 
