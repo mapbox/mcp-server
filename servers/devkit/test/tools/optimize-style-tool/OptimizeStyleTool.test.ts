@@ -306,7 +306,7 @@ describe('OptimizeStyleTool', () => {
         layers: [
           {
             id: 'empty-layer',
-            type: 'fill',
+            type: 'symbol',
             paint: {},
             layout: {}
           },
@@ -354,6 +354,24 @@ describe('OptimizeStyleTool', () => {
       expect(parsed.optimizedStyle.layers).toHaveLength(1);
       expect(parsed.optimizations).toHaveLength(0);
     });
+  });
+
+  describe('remove-empty-layers with layers that draw by default', () => {
+    it.each(['raster', 'hillshade', 'fill', 'line', 'circle', 'slot'])(
+      'should keep a %s layer without paint or layout properties',
+      async (type) => {
+        const layer = { id: 'layer', type, source: 'source' };
+
+        const result = await tool.run({
+          style: { version: 8, sources: {}, layers: [layer] },
+          optimizations: ['remove-empty-layers']
+        });
+        expect(result.isError).toBe(false);
+
+        const parsed = JSON.parse(textOf(result));
+        expect(parsed.optimizedStyle.layers).toEqual([layer]);
+      }
+    );
   });
 
   describe('consolidate-filters optimization', () => {
@@ -414,7 +432,7 @@ describe('OptimizeStyleTool', () => {
           },
           {
             id: 'empty',
-            type: 'fill',
+            type: 'symbol',
             paint: {},
             layout: {}
           }
