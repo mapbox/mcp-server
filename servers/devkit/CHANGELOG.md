@@ -2,6 +2,7 @@
 
 ### Bug Fixes
 
+- **`optimize_style_tool` keeps sources used by terrain and iconsets (#385).** `remove-unused-sources` looked only at layers, so it removed the elevation source of a style with 3D terrain and left `terrain` pointing at a source that no longer exists.
 - **Docker images report the real version (#367).** Without `dist/version.json`, which the build writes from git and Docker builds don't have, the server said it was version `0.0.0` in `initialize` and traces. It now falls back to its own `package.json`, as mcp-server does. npm installs aren't affected, since the published package has `version.json`.
 
 ## 0.10.2 - 2026-12-08
