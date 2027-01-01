@@ -324,7 +324,9 @@ export class OptimizeStyleTool extends BaseTool<
   }
 
   /**
-   * Remove layers with no visible properties
+   * Remove layers that draw nothing. Only a symbol layer is empty without paint
+   * and layout properties, since it has no text or icon by default. Other types
+   * draw with their default values, or do something else, like `slot` and `clip`.
    */
   private removeEmptyLayers(style: any): Optimization {
     if (!style.layers || style.layers.length === 0) {
@@ -342,7 +344,7 @@ export class OptimizeStyleTool extends BaseTool<
       const isEmpty =
         (!layer.paint || Object.keys(layer.paint).length === 0) &&
         (!layer.layout || Object.keys(layer.layout).length === 0) &&
-        layer.type !== 'background';
+        layer.type === 'symbol';
 
       if (isEmpty) {
         emptyLayers.push(layer.id);
